@@ -21,7 +21,8 @@ RUN go mod download
 COPY . .
 
 # Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/vihi-interaction-service ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/localization-server ./cmd/server && \
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/localization-worker ./cmd/worker
 
 # Migrate stage - get golang-migrate binary
 FROM migrate/migrate:v4.19.1 AS migrate
@@ -29,7 +30,7 @@ FROM migrate/migrate:v4.19.1 AS migrate
 # Final stage
 FROM alpine:3.23
 
-# Install ca-certificates for HTTPS requests
+# Install ca-certificates for HTTPS requests    
 RUN apk --no-cache add ca-certificates tzdata
 
 # Create non-root user
@@ -40,7 +41,8 @@ RUN addgroup -g 1001 -S vihi && \
 WORKDIR /app
 
 # Copy binary from builder
-COPY --from=builder /app/bin/vihi-interaction-service .
+COPY --from=builder /app/bin/localization-server .
+COPY --from=builder /app/bin/localization-worker .
 
 # Copy migrations (for running migrations)
 COPY --from=builder /app/migrations ./migrations
@@ -55,13 +57,13 @@ RUN chown -R vihi:vihi /app
 USER vihi
 
 # Expose port
-EXPOSE 8003
+EXPOSE 8021
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8003/health || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1
 
 # Run the application
-ENTRYPOINT ["./vihi-interaction-service"]
+ENTRYPOINT ["./localization-server"]
 
 
