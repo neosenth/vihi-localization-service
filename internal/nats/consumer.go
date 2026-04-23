@@ -51,14 +51,25 @@ func (c *Consumer) Run(ctx context.Context, subject, durableSuffix string, handl
 		return nil
 	}
 	durable := strings.Trim(c.cfg.Durable+"-"+durableSuffix, "-")
+	stream, err := streamForSubject(subject)
+	if err != nil {
+		return err
+	}
 	ackWait := c.cfg.AckWait
 	if ackWait <= 0 {
 		ackWait = 30 * time.Second
 	}
-	sub, err := c.js.PullSubscribe(subject, durable, natsgo.ManualAck(), natsgo.AckWait(ackWait))
+	sub, err := c.js.PullSubscribe(
+		subject,
+		durable,
+		natsgo.BindStream(stream),
+		natsgo.ManualAck(),
+		natsgo.AckWait(ackWait),
+	)
 	if err != nil {
 		return fmt.Errorf("subscribe %s: %w", subject, err)
 	}
+	log.Printf("localization consumer subscribed subject=%s durable=%s stream=%s", subject, durable, stream)
 	batchSize := c.cfg.PullBatchSize
 	if batchSize <= 0 {
 		batchSize = 1
@@ -118,4 +129,15 @@ func (c *Consumer) handleMessage(ctx context.Context, msg *natsgo.Msg, handler M
 
 func errorsIsTimeout(err error) bool {
 	return err == context.DeadlineExceeded || strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "no messages")
+}
+
+func streamForSubject(subject string) (string, error) {
+	switch strings.TrimSpace(subject) {
+	case "vihi.localization.text.upserted.v1",
+		"vihi.localization.text.deleted.v1",
+		"vihi.localization.subtitles.requested.v1":
+		return "LOCALIZATION_WORK", nil
+	default:
+		return "", fmt.Errorf("unknown stream for subject %q", subject)
+	}
 }
