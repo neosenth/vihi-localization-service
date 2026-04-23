@@ -43,6 +43,7 @@ WORKDIR /app
 # Copy binary from builder
 COPY --from=builder /app/bin/localization-server .
 COPY --from=builder /app/bin/localization-worker .
+COPY docker-entrypoint.sh .
 
 # Copy migrations (for running migrations)
 COPY --from=builder /app/migrations ./migrations
@@ -51,7 +52,8 @@ COPY --from=builder /app/migrations ./migrations
 COPY --from=migrate /usr/local/bin/migrate /usr/local/bin/migrate
 
 # Change ownership to non-root user
-RUN chown -R vihi:vihi /app
+RUN chmod +x /app/docker-entrypoint.sh && \
+    chown -R vihi:vihi /app
 
 # Switch to non-root user
 USER vihi
@@ -61,9 +63,8 @@ EXPOSE 8021
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1
+    CMD if [ "${TARGET:-server}" = "worker" ]; then exit 0; fi; wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1
 
-# Run the application
-ENTRYPOINT ["./localization-server"]
-
-
+# Run the selected application target. Defaults to the HTTP server, while
+# TARGET=worker starts the queue consumer binary in worker deployments.
+ENTRYPOINT ["./docker-entrypoint.sh"]
