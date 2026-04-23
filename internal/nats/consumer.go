@@ -2,6 +2,7 @@ package nats
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -84,7 +85,9 @@ func (c *Consumer) Run(ctx context.Context, subject, durableSuffix string, handl
 			return nil
 		default:
 		}
-		msgs, err := sub.Fetch(batchSize, natsgo.Context(ctx), natsgo.MaxWait(fetchTimeout))
+		fetchCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+		msgs, err := sub.Fetch(batchSize, natsgo.Context(fetchCtx))
+		cancel()
 		if err != nil {
 			if errorsIsTimeout(err) {
 				continue
@@ -128,7 +131,13 @@ func (c *Consumer) handleMessage(ctx context.Context, msg *natsgo.Msg, handler M
 }
 
 func errorsIsTimeout(err error) bool {
-	return err == context.DeadlineExceeded || strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "no messages")
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, natsgo.ErrTimeout) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "no messages")
 }
 
 func streamForSubject(subject string) (string, error) {
