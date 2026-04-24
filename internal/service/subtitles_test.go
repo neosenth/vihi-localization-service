@@ -1,6 +1,10 @@
 package service
 
-import "testing"
+import (
+	"testing"
+
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
+)
 
 func TestValidateSpeechAudioSource(t *testing.T) {
 	t.Parallel()
@@ -42,5 +46,32 @@ func TestTranscriptRequestForSpeechDoesNotUseTranslationTargetsAsCandidates(t *t
 	}
 	if len(req.CandidateLocales) != 0 {
 		t.Fatalf("CandidateLocales = %#v, want empty so translation targets are not sent to Speech", req.CandidateLocales)
+	}
+}
+
+func TestNormalizeTranscriptSegmentsSplitsLongCue(t *testing.T) {
+	t.Parallel()
+
+	segments := normalizeTranscriptSegments([]provider.TranscriptSegment{
+		{
+			StartMS: 0,
+			EndMS:   30000,
+			Text:    "My laptop is very slow. I need someone to fix it. Tell me how much cost it will come to me and how much time it will take to repair.",
+		},
+	})
+
+	if len(segments) < 3 {
+		t.Fatalf("len(segments) = %d, want multiple timed cues: %#v", len(segments), segments)
+	}
+	if segments[0].Text != "My laptop is very slow." {
+		t.Fatalf("first cue text = %q", segments[0].Text)
+	}
+	for i, seg := range segments {
+		if seg.EndMS <= seg.StartMS {
+			t.Fatalf("segment %d has invalid time range: %#v", i, seg)
+		}
+		if i > 0 && seg.StartMS < segments[i-1].EndMS {
+			t.Fatalf("segment %d overlaps previous segment: prev=%#v current=%#v", i, segments[i-1], seg)
+		}
 	}
 }

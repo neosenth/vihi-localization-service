@@ -138,4 +138,5 @@ type SubtitleRequestEvent struct {
 	SourceKey        string   `json:"source_key"`
 	SourceLocale     string   `json:"source_locale,omitempty"`
 	RequestedLocales []string `json:"requested_locales"`
+	Force            bool     `json:"force,omitempty"`
 }

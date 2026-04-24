@@ -61,3 +61,42 @@ func TestWordBoundsMS(t *testing.T) {
 		t.Fatalf("wordBoundsMS() = (%d, %d), want (1200, 2500)", gotStart, gotEnd)
 	}
 }
+
+func TestTranscriptSegmentsFromWordsChunksBySentenceTiming(t *testing.T) {
+	segments := transcriptSegmentsFromWords(
+		"My laptop is very slow. I need someone to fix it.",
+		[]*speechv2pb.WordInfo{
+			wordInfo("My", 0, 300),
+			wordInfo("laptop", 300, 800),
+			wordInfo("is", 800, 1000),
+			wordInfo("very", 1000, 1300),
+			wordInfo("slow.", 1300, 1900),
+			wordInfo("I", 2400, 2600),
+			wordInfo("need", 2600, 3000),
+			wordInfo("someone", 3000, 3600),
+			wordInfo("to", 3600, 3800),
+			wordInfo("fix", 3800, 4200),
+			wordInfo("it.", 4200, 4700),
+		},
+		0,
+		4700,
+	)
+
+	if len(segments) != 2 {
+		t.Fatalf("len(segments) = %d, want 2: %#v", len(segments), segments)
+	}
+	if segments[0].Text != "My laptop is very slow." || segments[0].StartMS != 0 || segments[0].EndMS != 1900 {
+		t.Fatalf("first segment = %#v", segments[0])
+	}
+	if segments[1].Text != "I need someone to fix it." || segments[1].StartMS != 2400 || segments[1].EndMS != 4700 {
+		t.Fatalf("second segment = %#v", segments[1])
+	}
+}
+
+func wordInfo(word string, startMS, endMS int) *speechv2pb.WordInfo {
+	return &speechv2pb.WordInfo{
+		Word:        word,
+		StartOffset: durationpb.New(time.Duration(startMS) * time.Millisecond),
+		EndOffset:   durationpb.New(time.Duration(endMS) * time.Millisecond),
+	}
+}

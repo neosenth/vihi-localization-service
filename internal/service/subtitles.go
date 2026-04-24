@@ -49,7 +49,7 @@ func NewSubtitleService(
 
 func (s *SubtitleService) RequestJob(ctx context.Context, event models.SubtitleRequestEvent) (*models.SubtitleJob, error) {
 	locales := normalizeRequestedLocales(event.RequestedLocales, s.cfg.SupportedLocales)
-	return s.repo.UpsertJob(ctx, &models.SubtitleJob{
+	job, err := s.repo.UpsertJob(ctx, &models.SubtitleJob{
 		VideoID:           strings.TrimSpace(event.VideoID),
 		UserID:            strings.TrimSpace(event.UserID),
 		SourceMediaBucket: strings.TrimSpace(event.SourceBucket),
@@ -59,6 +59,17 @@ func (s *SubtitleService) RequestJob(ctx context.Context, event models.SubtitleR
 		Status:            models.StatusPending,
 		Provider:          models.ProviderGoogleSpeech,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if event.Force && job.Status == models.StatusReady {
+		if err := s.repo.MarkJobStatus(ctx, job.ID, models.StatusPending, job.DetectedLocale, nil); err != nil {
+			return nil, err
+		}
+		job.Status = models.StatusPending
+		job.FailureReason = nil
+	}
+	return job, nil
 }
 
 func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJob) error {
@@ -92,8 +103,9 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		return s.failJob(ctx, job.ID, err)
 	}
 	sourceLocale := NormalizeLocale(transcript.DetectedLocale, s.cfg.DefaultLocale)
-	sourceSegments := make([]models.SubtitleSegment, 0, len(transcript.Segments))
-	for i, seg := range transcript.Segments {
+	normalizedTranscriptSegments := normalizeTranscriptSegments(transcript.Segments)
+	sourceSegments := make([]models.SubtitleSegment, 0, len(normalizedTranscriptSegments))
+	for i, seg := range normalizedTranscriptSegments {
 		sourceSegments = append(sourceSegments, models.SubtitleSegment{
 			SegmentIndex: i,
 			StartMS:      seg.StartMS,
@@ -135,6 +147,91 @@ func transcriptRequestForSpeech(gcsURI, preferredLocale string) provider.Transcr
 		GCSURI:          gcsURI,
 		PreferredLocale: preferredLocale,
 	}
+}
+
+func normalizeTranscriptSegments(segments []provider.TranscriptSegment) []provider.TranscriptSegment {
+	out := make([]provider.TranscriptSegment, 0, len(segments))
+	for _, seg := range segments {
+		out = append(out, splitLongTranscriptSegment(seg)...)
+	}
+	for i := 1; i < len(out); i++ {
+		if out[i].StartMS < out[i-1].EndMS {
+			out[i].StartMS = out[i-1].EndMS
+		}
+		if out[i].EndMS <= out[i].StartMS {
+			out[i].EndMS = out[i].StartMS + 1200
+		}
+	}
+	return out
+}
+
+func splitLongTranscriptSegment(seg provider.TranscriptSegment) []provider.TranscriptSegment {
+	const (
+		maxCueDurationMS = 4500
+		maxCueChars      = 64
+	)
+	text := NormalizeText(seg.Text)
+	duration := seg.EndMS - seg.StartMS
+	if text == "" || duration <= 0 {
+		return nil
+	}
+	if duration <= maxCueDurationMS && len([]rune(text)) <= maxCueChars {
+		seg.Text = text
+		return []provider.TranscriptSegment{seg}
+	}
+	chunks := splitCaptionText(text, maxCueChars)
+	if len(chunks) <= 1 {
+		seg.Text = text
+		return []provider.TranscriptSegment{seg}
+	}
+	totalWeight := 0
+	weights := make([]int, len(chunks))
+	for i, chunk := range chunks {
+		weights[i] = len([]rune(chunk))
+		if weights[i] == 0 {
+			weights[i] = 1
+		}
+		totalWeight += weights[i]
+	}
+	out := make([]provider.TranscriptSegment, 0, len(chunks))
+	cursor := seg.StartMS
+	for i, chunk := range chunks {
+		end := seg.EndMS
+		if i < len(chunks)-1 {
+			end = cursor + duration*weights[i]/totalWeight
+		}
+		if end <= cursor {
+			end = cursor + 1200
+		}
+		out = append(out, provider.TranscriptSegment{StartMS: cursor, EndMS: end, Text: chunk})
+		cursor = end
+	}
+	return out
+}
+
+func splitCaptionText(text string, maxChars int) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+	chunks := make([]string, 0, len(words)/8+1)
+	current := ""
+	for _, word := range words {
+		next := word
+		if current != "" {
+			next = current + " " + word
+		}
+		if current != "" && (len([]rune(next)) > maxChars || strings.HasSuffix(current, ".") || strings.HasSuffix(current, "?") || strings.HasSuffix(current, "!")) {
+			chunks = append(chunks, current)
+			current = word
+			continue
+		}
+		current = next
+	}
+	if current != "" {
+		chunks = append(chunks, current)
+	}
+	return chunks
 }
 
 func (s *SubtitleService) GetJob(ctx context.Context, id uuid.UUID) (*models.SubtitleJob, []*models.SubtitleTrack, error) {

@@ -71,6 +71,7 @@ func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRe
 			Model:         c.model,
 			Features: &speechv2pb.RecognitionFeatures{
 				EnableAutomaticPunctuation: true,
+				EnableWordTimeOffsets:      true,
 			},
 		},
 		Files: []*speechv2pb.BatchRecognizeFileMetadata{
@@ -102,18 +103,19 @@ func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRe
 			if len(speechResult.GetAlternatives()) == 0 {
 				continue
 			}
-			text := strings.TrimSpace(speechResult.GetAlternatives()[0].GetTranscript())
+			alternative := speechResult.GetAlternatives()[0]
+			text := strings.TrimSpace(alternative.GetTranscript())
 			if text == "" {
 				continue
 			}
-			start, end := wordBoundsMS(speechResult.GetAlternatives()[0].GetWords())
+			start, end := wordBoundsMS(alternative.GetWords())
 			if end <= start {
 				end = resultEndMS(speechResult.GetResultEndOffset())
 				if end <= start {
 					end = start + 2500
 				}
 			}
-			segments = append(segments, provider.TranscriptSegment{StartMS: start, EndMS: end, Text: text})
+			segments = append(segments, transcriptSegmentsFromWords(text, alternative.GetWords(), start, end)...)
 		}
 	}
 	return &provider.TranscriptResult{DetectedLocale: locale.Normalize(detectedLocale, appLocale), Segments: segments}, nil
@@ -163,6 +165,79 @@ func wordBoundsMS(words []*speechv2pb.WordInfo) (int, int) {
 	start := durationMS(words[0].GetStartOffset())
 	end := durationMS(words[len(words)-1].GetEndOffset())
 	return start, end
+}
+
+func transcriptSegmentsFromWords(text string, words []*speechv2pb.WordInfo, fallbackStart, fallbackEnd int) []provider.TranscriptSegment {
+	const (
+		maxCueDurationMS = 4500
+		maxCueChars      = 56
+		maxCueWords      = 10
+	)
+	usableWords := make([]*speechv2pb.WordInfo, 0, len(words))
+	for _, word := range words {
+		if word == nil || strings.TrimSpace(word.GetWord()) == "" {
+			continue
+		}
+		start := durationMS(word.GetStartOffset())
+		end := durationMS(word.GetEndOffset())
+		if end <= start {
+			continue
+		}
+		usableWords = append(usableWords, word)
+	}
+	if len(usableWords) == 0 {
+		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text}}
+	}
+
+	out := make([]provider.TranscriptSegment, 0, len(usableWords)/maxCueWords+1)
+	groupStart := 0
+	for groupStart < len(usableWords) {
+		groupEnd := groupStart
+		groupText := ""
+		for groupEnd < len(usableWords) {
+			nextWord := strings.TrimSpace(usableWords[groupEnd].GetWord())
+			nextText := appendCaptionWord(groupText, nextWord)
+			startMS := durationMS(usableWords[groupStart].GetStartOffset())
+			endMS := durationMS(usableWords[groupEnd].GetEndOffset())
+			wordCount := groupEnd - groupStart + 1
+			shouldBreak := wordCount >= maxCueWords ||
+				len([]rune(nextText)) >= maxCueChars ||
+				endMS-startMS >= maxCueDurationMS ||
+				(sentenceBoundary(nextWord) && wordCount >= 3)
+			groupText = nextText
+			groupEnd++
+			if shouldBreak {
+				break
+			}
+		}
+		startMS := durationMS(usableWords[groupStart].GetStartOffset())
+		endMS := durationMS(usableWords[groupEnd-1].GetEndOffset())
+		out = append(out, provider.TranscriptSegment{
+			StartMS: startMS,
+			EndMS:   endMS,
+			Text:    strings.TrimSpace(groupText),
+		})
+		groupStart = groupEnd
+	}
+	if len(out) == 0 {
+		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text}}
+	}
+	return out
+}
+
+func appendCaptionWord(text, word string) string {
+	if text == "" {
+		return word
+	}
+	if strings.HasPrefix(word, ".") || strings.HasPrefix(word, ",") || strings.HasPrefix(word, "?") || strings.HasPrefix(word, "!") {
+		return text + word
+	}
+	return text + " " + word
+}
+
+func sentenceBoundary(word string) bool {
+	word = strings.TrimSpace(word)
+	return strings.HasSuffix(word, ".") || strings.HasSuffix(word, "?") || strings.HasSuffix(word, "!")
 }
 
 func resultEndMS(d *durationpb.Duration) int {
