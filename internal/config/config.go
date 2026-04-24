@@ -70,6 +70,8 @@ type GoogleConfig struct {
 	TranslateLocation   string
 	TranslateModel      string
 	SpeechLocation      string
+	SpeechEndpoint      string
+	SpeechModel         string
 	SpeechStagingBucket string
 	GlossaryBucket      string
 }
@@ -144,7 +146,9 @@ func Load() (*Config, error) {
 			ProjectID:           getenv("GOOGLE_CLOUD_PROJECT", ""),
 			TranslateLocation:   getenv("GOOGLE_CLOUD_LOCATION", "global"),
 			TranslateModel:      getenv("GOOGLE_TRANSLATE_MODEL", "general/nmt"),
-			SpeechLocation:      getenv("GOOGLE_SPEECH_LOCATION", "global"),
+			SpeechLocation:      getenv("GOOGLE_SPEECH_LOCATION", "asia-southeast1"),
+			SpeechEndpoint:      getenv("GOOGLE_SPEECH_ENDPOINT", ""),
+			SpeechModel:         getenv("GOOGLE_SPEECH_MODEL", "chirp_2"),
 			SpeechStagingBucket: getenv("GOOGLE_SPEECH_STAGING_BUCKET", ""),
 			GlossaryBucket:      getenv("GOOGLE_GLOSSARY_BUCKET", ""),
 		},

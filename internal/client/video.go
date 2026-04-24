@@ -14,23 +14,31 @@ import (
 )
 
 type VideoClient struct {
-	client videov1connect.InternalVideoServiceClient
+	client      videov1connect.InternalVideoServiceClient
+	serviceName string
 }
 
-func NewVideoClient(baseURL string, timeout time.Duration) *VideoClient {
+func NewVideoClient(baseURL string, timeout time.Duration, serviceName string) *VideoClient {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
 		return nil
 	}
+	serviceName = strings.TrimSpace(serviceName)
+	if serviceName == "" {
+		serviceName = "localization-service"
+	}
 	httpClient := &http.Client{Timeout: timeout}
-	return &VideoClient{client: videov1connect.NewInternalVideoServiceClient(httpClient, baseURL, connect.WithGRPC())}
+	return &VideoClient{
+		client:      videov1connect.NewInternalVideoServiceClient(httpClient, baseURL, connect.WithGRPC()),
+		serviceName: serviceName,
+	}
 }
 
 func (c *VideoClient) RegisterCaptionTrack(ctx context.Context, track models.SubtitleTrack) error {
 	if c == nil || c.client == nil {
 		return nil
 	}
-	_, err := c.client.RegisterCaptionTrack(ctx, connect.NewRequest(&videov1.RegisterCaptionTrackRequest{
+	req := connect.NewRequest(&videov1.RegisterCaptionTrackRequest{
 		VideoId:    track.VideoID,
 		Locale:     track.Locale,
 		IsSource:   track.IsSource,
@@ -38,7 +46,9 @@ func (c *VideoClient) RegisterCaptionTrack(ctx context.Context, track models.Sub
 		S3Bucket:   track.StorageBucket,
 		S3Key:      track.StorageKey,
 		Status:     track.Status,
-	}))
+	})
+	req.Header().Set("X-Service-Name", c.serviceName)
+	_, err := c.client.RegisterCaptionTrack(ctx, req)
 	if err != nil {
 		return fmt.Errorf("register caption track with video-service: %w", err)
 	}

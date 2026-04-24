@@ -54,7 +54,7 @@ func main() {
 	textRepo := repository.NewTextRepository(db)
 	subRepo := repository.NewSubtitleRepository(db)
 	localizationSvc := service.NewLocalizationService(cfg.Localization, textRepo, subRepo, translateClient, translateClient)
-	videoClient := client.NewVideoClient(cfg.VideoService.URL, cfg.VideoService.Timeout)
+	videoClient := client.NewVideoClient(cfg.VideoService.URL, cfg.VideoService.Timeout, cfg.Service.Name)
 	subtitleSvc := service.NewSubtitleService(cfg.Localization, subRepo, translateClient, speechClient, mediaStorage, videoClient)
 
 	consumer, err := localnats.NewConsumer(cfg.NATS)
