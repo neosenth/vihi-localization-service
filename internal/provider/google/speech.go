@@ -8,6 +8,7 @@ import (
 	speech "cloud.google.com/go/speech/apiv2"
 	speechpb "cloud.google.com/go/speech/apiv2/speechpb"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -43,17 +44,15 @@ func (c *SpeechClient) Close() error {
 }
 
 func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRequest) (*provider.TranscriptResult, error) {
-	locale := strings.TrimSpace(req.PreferredLocale)
-	if locale == "" {
-		locale = "en"
-	}
+	appLocale := locale.Normalize(req.PreferredLocale, locale.Default)
+	speechLocales := speechLanguageCodes(appLocale, req.CandidateLocales)
 	op, err := c.client.BatchRecognize(ctx, &speechpb.BatchRecognizeRequest{
 		Recognizer: c.recognizer,
 		Config: &speechpb.RecognitionConfig{
 			DecodingConfig: &speechpb.RecognitionConfig_AutoDecodingConfig{
 				AutoDecodingConfig: &speechpb.AutoDetectDecodingConfig{},
 			},
-			LanguageCodes: []string{locale},
+			LanguageCodes: speechLocales,
 			Model:         "long",
 			Features: &speechpb.RecognitionFeatures{
 				EnableAutomaticPunctuation: true,
@@ -78,9 +77,13 @@ func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRe
 		return nil, fmt.Errorf("wait for google batch recognize: %w", err)
 	}
 	segments := make([]provider.TranscriptSegment, 0)
+	detectedLocale := ""
 	for _, result := range resp.GetResults() {
 		transcript := result.GetInlineResult().GetTranscript()
 		for _, speechResult := range transcript.GetResults() {
+			if detectedLocale == "" {
+				detectedLocale = locale.Normalize(speechResult.GetLanguageCode(), "")
+			}
 			if len(speechResult.GetAlternatives()) == 0 {
 				continue
 			}
@@ -98,7 +101,33 @@ func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRe
 			segments = append(segments, provider.TranscriptSegment{StartMS: start, EndMS: end, Text: text})
 		}
 	}
-	return &provider.TranscriptResult{DetectedLocale: locale, Segments: segments}, nil
+	return &provider.TranscriptResult{DetectedLocale: locale.Normalize(detectedLocale, appLocale), Segments: segments}, nil
+}
+
+func speechLanguageCodes(preferred string, candidates []string) []string {
+	preferred = locale.Normalize(preferred, locale.Default)
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(candidates)+1)
+	add := func(value string) {
+		appCode := locale.Normalize(value, "")
+		if appCode == "" {
+			return
+		}
+		code := locale.GoogleSpeechCode(appCode)
+		if _, ok := seen[code]; ok {
+			return
+		}
+		seen[code] = struct{}{}
+		out = append(out, code)
+	}
+	add(preferred)
+	for _, candidate := range candidates {
+		add(candidate)
+	}
+	if len(out) == 0 {
+		add(locale.Default)
+	}
+	return out
 }
 
 func wordBoundsMS(words []*speechpb.WordInfo) (int, int) {

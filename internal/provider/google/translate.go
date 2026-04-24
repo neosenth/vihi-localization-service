@@ -8,6 +8,7 @@ import (
 	translate "cloud.google.com/go/translate/apiv3"
 	translatepb "cloud.google.com/go/translate/apiv3/translatepb"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
 )
@@ -94,8 +95,8 @@ func (c *TranslateClient) TranslateTextBatch(ctx context.Context, req provider.T
 	}
 	translateReq := &translatepb.TranslateTextRequest{
 		Parent:             c.parent,
-		SourceLanguageCode: req.SourceLocale,
-		TargetLanguageCode: req.TargetLocale,
+		SourceLanguageCode: locale.GoogleTranslateCode(req.SourceLocale),
+		TargetLanguageCode: locale.GoogleTranslateCode(req.TargetLocale),
 		MimeType:           "text/plain",
 		Contents:           contents,
 	}

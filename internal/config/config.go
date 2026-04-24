@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
 	"github.com/joho/godotenv"
 )
 
@@ -132,8 +133,8 @@ func Load() (*Config, error) {
 			AckProgressInterval:    getenvDuration("NATS_ACK_PROGRESS_INTERVAL", 10*time.Second),
 		},
 		Localization: LocalizationConfig{
-			SupportedLocales:     normalizeLocales(getenvSlice("SUPPORTED_LOCALES", []string{"en", "hi", "ta", "te", "bn", "mr", "gu", "kn", "ml"})),
-			DefaultLocale:        normalizeLocale(getenv("DEFAULT_LOCALE", "en")),
+			SupportedLocales:     normalizeLocales(getenvSlice("SUPPORTED_LOCALES", locale.SupportedCodes())),
+			DefaultLocale:        normalizeLocale(getenv("DEFAULT_LOCALE", locale.Default)),
 			NormalizationVersion: getenvInt("NORMALIZATION_VERSION", 1),
 			GlossaryVersion:      getenv("GLOSSARY_VERSION", "v1"),
 			MaxTextLength:        getenvInt("MAX_TEXT_LENGTH", 5000),
@@ -143,7 +144,7 @@ func Load() (*Config, error) {
 			ProjectID:           getenv("GOOGLE_CLOUD_PROJECT", ""),
 			TranslateLocation:   getenv("GOOGLE_CLOUD_LOCATION", "global"),
 			TranslateModel:      getenv("GOOGLE_TRANSLATE_MODEL", "general/nmt"),
-			SpeechLocation:      getenv("GOOGLE_SPEECH_LOCATION", "asia-south1"),
+			SpeechLocation:      getenv("GOOGLE_SPEECH_LOCATION", "global"),
 			SpeechStagingBucket: getenv("GOOGLE_SPEECH_STAGING_BUCKET", ""),
 			GlossaryBucket:      getenv("GOOGLE_GLOSSARY_BUCKET", ""),
 		},
@@ -228,9 +229,7 @@ func normalizeLocales(values []string) []string {
 }
 
 func normalizeLocale(value string) string {
-	value = strings.TrimSpace(strings.ToLower(value))
-	value = strings.ReplaceAll(value, "_", "-")
-	return value
+	return locale.Normalize(value, "")
 }
 
 func getenv(key, fallback string) string {

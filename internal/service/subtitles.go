@@ -88,8 +88,9 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		return s.failJob(ctx, job.ID, err)
 	}
 	transcript, err := s.transcriber.Transcribe(runCtx, provider.TranscriptRequest{
-		GCSURI:          gcsURI,
-		PreferredLocale: preferredLocale,
+		GCSURI:           gcsURI,
+		PreferredLocale:  preferredLocale,
+		CandidateLocales: s.cfg.SupportedLocales,
 	})
 	if err != nil {
 		return s.failJob(ctx, job.ID, err)

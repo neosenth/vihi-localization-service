@@ -42,13 +42,16 @@ func (s *LocalizationService) UpsertTextResource(ctx context.Context, event mode
 	if len([]rune(sourceText)) > s.cfg.MaxTextLength {
 		return nil, fmt.Errorf("source text exceeds max length")
 	}
-	sourceLocale := NormalizeLocale(event.SourceLocale, "")
-	if sourceLocale == "" && s.detector != nil {
+	hintLocale := NormalizeLocale(event.SourceLocale, "")
+	sourceLocale := ""
+	if s.detector != nil {
 		detected, err := s.detector.DetectLanguage(ctx, sourceText)
-		if err != nil {
-			return nil, fmt.Errorf("detect source language: %w", err)
+		if err == nil {
+			sourceLocale = NormalizeLocale(detected, "")
 		}
-		sourceLocale = NormalizeLocale(detected, s.cfg.DefaultLocale)
+	}
+	if sourceLocale == "" {
+		sourceLocale = hintLocale
 	}
 	sourceLocale = NormalizeLocale(sourceLocale, s.cfg.DefaultLocale)
 	hash := HashText(sourceLocale, sourceText, s.cfg.NormalizationVersion)

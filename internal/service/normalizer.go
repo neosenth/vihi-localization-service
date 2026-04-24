@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
 )
 
 var protectedSpanPattern = regexp.MustCompile(`(?i)(https?://\S+|www\.\S+|[@#][\p{L}\p{N}_]+|\b[A-Z]{3}\b|\b\d[\d\s()+-]{5,}\d\b)`)
@@ -22,12 +24,7 @@ type ProtectedText struct {
 }
 
 func NormalizeLocale(value, fallback string) string {
-	value = strings.TrimSpace(strings.ToLower(value))
-	value = strings.ReplaceAll(value, "_", "-")
-	if value == "" {
-		return fallback
-	}
-	return value
+	return locale.Normalize(value, fallback)
 }
 
 func NormalizeText(value string) string {

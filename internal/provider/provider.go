@@ -41,8 +41,9 @@ type TranscriptSegment struct {
 }
 
 type TranscriptRequest struct {
-	GCSURI          string
-	PreferredLocale string
+	GCSURI           string
+	PreferredLocale  string
+	CandidateLocales []string
 }
 
 type TranscriptResult struct {
