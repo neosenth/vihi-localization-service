@@ -28,3 +28,19 @@ func TestValidateSpeechAudioSourceRejectsNonAudioSource(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscriptRequestForSpeechDoesNotUseTranslationTargetsAsCandidates(t *testing.T) {
+	t.Parallel()
+
+	req := transcriptRequestForSpeech("gs://speech-staging/input.flac", "en-IN")
+
+	if req.GCSURI != "gs://speech-staging/input.flac" {
+		t.Fatalf("GCSURI = %q, want speech staging URI", req.GCSURI)
+	}
+	if req.PreferredLocale != "en-IN" {
+		t.Fatalf("PreferredLocale = %q, want en-IN", req.PreferredLocale)
+	}
+	if len(req.CandidateLocales) != 0 {
+		t.Fatalf("CandidateLocales = %#v, want empty so translation targets are not sent to Speech", req.CandidateLocales)
+	}
+}

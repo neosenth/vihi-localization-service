@@ -87,11 +87,7 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 	if err != nil {
 		return s.failJob(ctx, job.ID, err)
 	}
-	transcript, err := s.transcriber.Transcribe(runCtx, provider.TranscriptRequest{
-		GCSURI:           gcsURI,
-		PreferredLocale:  preferredLocale,
-		CandidateLocales: s.cfg.SupportedLocales,
-	})
+	transcript, err := s.transcriber.Transcribe(runCtx, transcriptRequestForSpeech(gcsURI, preferredLocale))
 	if err != nil {
 		return s.failJob(ctx, job.ID, err)
 	}
@@ -132,6 +128,13 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		}
 	}
 	return s.repo.MarkJobStatus(ctx, job.ID, models.StatusReady, sourceLocale, nil)
+}
+
+func transcriptRequestForSpeech(gcsURI, preferredLocale string) provider.TranscriptRequest {
+	return provider.TranscriptRequest{
+		GCSURI:          gcsURI,
+		PreferredLocale: preferredLocale,
+	}
 }
 
 func (s *SubtitleService) GetJob(ctx context.Context, id uuid.UUID) (*models.SubtitleJob, []*models.SubtitleTrack, error) {
