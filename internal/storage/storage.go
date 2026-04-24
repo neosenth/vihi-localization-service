@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -75,54 +73,6 @@ func (s *MediaStorage) StageS3ObjectToGCS(ctx context.Context, sourceBucket, sou
 	return fmt.Sprintf("gs://%s/%s", s.gcsStaging, destKey), nil
 }
 
-func (s *MediaStorage) StageS3ObjectAudioToGCS(ctx context.Context, sourceBucket, sourceKey, destKey string) (string, error) {
-	sourceBucket, sourceKey, destKey, err := s.validateStageRequest(sourceBucket, sourceKey, destKey)
-	if err != nil {
-		return "", err
-	}
-	inputPath, err := s.downloadS3ObjectToTemp(ctx, sourceBucket, sourceKey)
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(inputPath)
-
-	outputFile, err := os.CreateTemp("", "vihi-subtitle-audio-*.flac")
-	if err != nil {
-		return "", fmt.Errorf("create subtitle audio temp file: %w", err)
-	}
-	outputPath := outputFile.Name()
-	_ = outputFile.Close()
-	defer os.Remove(outputPath)
-
-	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx,
-		"ffmpeg",
-		"-y",
-		"-hide_banner",
-		"-loglevel", "error",
-		"-i", inputPath,
-		"-vn",
-		"-ac", "1",
-		"-ar", "16000",
-		"-f", "flac",
-		outputPath,
-	)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("extract subtitle audio: %w: %s", err, truncate(strings.TrimSpace(stderr.String()), 1000))
-	}
-
-	f, err := os.Open(outputPath)
-	if err != nil {
-		return "", fmt.Errorf("open subtitle audio temp file: %w", err)
-	}
-	defer f.Close()
-	if err := s.uploadGCSObject(ctx, destKey, "audio/flac", f); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("gs://%s/%s", s.gcsStaging, destKey), nil
-}
-
 func (s *MediaStorage) UploadCaption(ctx context.Context, userID, videoID, locale string, body []byte) (bucket, key, publicURL string, err error) {
 	if s.cfg.MediaBucket == "" {
 		return "", "", "", fmt.Errorf("S3_MEDIA_BUCKET is required")
@@ -155,52 +105,8 @@ func (s *MediaStorage) validateStageRequest(sourceBucket, sourceKey, destKey str
 	if sourceBucket == "" || sourceKey == "" || destKey == "" {
 		return "", "", "", fmt.Errorf("source bucket, source key, and destination key are required")
 	}
-	if sourceBucket != strings.TrimSpace(s.cfg.MediaBucket) && sourceBucket != strings.TrimSpace(s.cfg.VideoInputBucket) {
-		return "", "", "", fmt.Errorf("source bucket is not allowed")
+	if sourceBucket != strings.TrimSpace(s.cfg.MediaBucket) {
+		return "", "", "", fmt.Errorf("source bucket must be the media bucket")
 	}
 	return sourceBucket, sourceKey, filepath.ToSlash(destKey), nil
-}
-
-func (s *MediaStorage) downloadS3ObjectToTemp(ctx context.Context, sourceBucket, sourceKey string) (string, error) {
-	obj, err := s.s3Client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(sourceBucket), Key: aws.String(sourceKey)})
-	if err != nil {
-		return "", fmt.Errorf("get source media from s3: %w", err)
-	}
-	defer obj.Body.Close()
-
-	f, err := os.CreateTemp("", "vihi-subtitle-source-*")
-	if err != nil {
-		return "", fmt.Errorf("create subtitle source temp file: %w", err)
-	}
-	path := f.Name()
-	if _, err := io.Copy(f, obj.Body); err != nil {
-		_ = f.Close()
-		_ = os.Remove(path)
-		return "", fmt.Errorf("write subtitle source temp file: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("close subtitle source temp file: %w", err)
-	}
-	return path, nil
-}
-
-func (s *MediaStorage) uploadGCSObject(ctx context.Context, key, contentType string, body io.Reader) error {
-	w := s.gcsClient.Bucket(s.gcsStaging).Object(key).NewWriter(ctx)
-	w.ContentType = contentType
-	if _, err := io.Copy(w, body); err != nil {
-		_ = w.Close()
-		return fmt.Errorf("copy subtitle audio to gcs: %w", err)
-	}
-	if err := w.Close(); err != nil {
-		return fmt.Errorf("close gcs writer: %w", err)
-	}
-	return nil
-}
-
-func truncate(value string, maxLen int) string {
-	if maxLen <= 0 || len(value) <= maxLen {
-		return value
-	}
-	return value[:maxLen] + "..."
 }

@@ -79,8 +79,11 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 	defer cancel()
 
 	preferredLocale := NormalizeLocale(job.DetectedLocale, s.cfg.DefaultLocale)
-	gcsKey := filepath.ToSlash(filepath.Join("speech-input", job.VideoID, strings.TrimSuffix(filepath.Base(job.SourceMediaKey), filepath.Ext(job.SourceMediaKey))+".flac"))
-	gcsURI, err := s.storage.StageS3ObjectAudioToGCS(runCtx, job.SourceMediaBucket, job.SourceMediaKey, gcsKey)
+	if err := validateSpeechAudioSource(job.SourceMediaKey, job.UserID, job.VideoID); err != nil {
+		return s.failJob(ctx, job.ID, err)
+	}
+	gcsKey := filepath.ToSlash(filepath.Join("speech-input", job.VideoID, filepath.Base(job.SourceMediaKey)))
+	gcsURI, err := s.storage.StageS3ObjectToGCS(runCtx, job.SourceMediaBucket, job.SourceMediaKey, gcsKey)
 	if err != nil {
 		return s.failJob(ctx, job.ID, err)
 	}
@@ -233,6 +236,19 @@ func (s *SubtitleService) failJob(ctx context.Context, jobID uuid.UUID, err erro
 		return fmt.Errorf("%w; additionally failed to mark subtitle job failed: %v", err, markErr)
 	}
 	return err
+}
+
+func validateSpeechAudioSource(sourceKey, userID, videoID string) error {
+	parts := strings.Split(strings.TrimSpace(sourceKey), "/")
+	if len(parts) != 5 ||
+		!strings.EqualFold(parts[0], "videos") ||
+		!strings.EqualFold(parts[1], strings.TrimSpace(userID)) ||
+		!strings.EqualFold(parts[2], strings.TrimSpace(videoID)) ||
+		!strings.EqualFold(parts[3], "audio") ||
+		!strings.EqualFold(parts[4], "speech.flac") {
+		return fmt.Errorf("subtitle source must be speech-ready audio at videos/{userID}/{videoID}/audio/speech.flac")
+	}
+	return nil
 }
 
 func normalizeRequestedLocales(requested []string, supported []string) []string {
