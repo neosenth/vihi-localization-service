@@ -101,3 +101,4 @@ CREATE TABLE IF NOT EXISTS subtitle_tracks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_subtitle_tracks_video ON subtitle_tracks(video_id, locale);
+CREATE INDEX IF NOT EXISTS idx_subtitle_tracks_job ON subtitle_tracks(subtitle_job_id);
