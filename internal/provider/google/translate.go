@@ -68,6 +68,7 @@ func (c *TranslateClient) TranslateText(ctx context.Context, req provider.Transl
 		TargetLocale: req.TargetLocale,
 		Texts:        []string{req.Text},
 		GlossaryID:   req.GlossaryID,
+		MimeType:     req.MimeType,
 	})
 	if err != nil {
 		return nil, err
@@ -93,11 +94,15 @@ func (c *TranslateClient) TranslateTextBatch(ctx context.Context, req provider.T
 	if len(contents) == 0 {
 		return results, nil
 	}
+	mimeType := strings.TrimSpace(req.MimeType)
+	if mimeType == "" {
+		mimeType = "text/plain"
+	}
 	translateReq := &translatepb.TranslateTextRequest{
 		Parent:             c.parent,
 		SourceLanguageCode: locale.GoogleTranslateCode(req.SourceLocale),
 		TargetLanguageCode: locale.GoogleTranslateCode(req.TargetLocale),
-		MimeType:           "text/plain",
+		MimeType:           mimeType,
 		Contents:           contents,
 	}
 	if c.model != "" {

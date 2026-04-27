@@ -7,6 +7,7 @@ type TranslationRequest struct {
 	TargetLocale string
 	Text         string
 	GlossaryID   string
+	MimeType     string
 }
 
 type TranslationBatchRequest struct {
@@ -14,6 +15,7 @@ type TranslationBatchRequest struct {
 	TargetLocale string
 	Texts        []string
 	GlossaryID   string
+	MimeType     string
 }
 
 type TranslationResult struct {

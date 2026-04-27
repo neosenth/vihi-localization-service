@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"html"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
@@ -14,6 +17,13 @@ import (
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/vtt"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
+)
+
+const subtitleTranslationBlockSize = 24
+
+var (
+	subtitleTranslationSegmentPattern = regexp.MustCompile(`(?is)<p\b[^>]*\bdata-vihi-seg\s*=\s*["']?(\d+)["']?[^>]*>(.*?)</p>`)
+	htmlTagPattern                    = regexp.MustCompile(`(?is)<[^>]+>`)
 )
 
 type CaptionRegistrar interface {
@@ -250,6 +260,54 @@ func (s *SubtitleService) translateSegments(ctx context.Context, source []models
 	if s.translator == nil {
 		return nil, fmt.Errorf("text translator must be configured")
 	}
+	if translated, err := s.translateSegmentsWithContext(ctx, source, sourceLocale, targetLocale); err == nil {
+		return translated, nil
+	}
+	return s.translateSegmentsIndividually(ctx, source, sourceLocale, targetLocale)
+}
+
+func (s *SubtitleService) translateSegmentsWithContext(ctx context.Context, source []models.SubtitleSegment, sourceLocale, targetLocale string) ([]models.SubtitleSegment, error) {
+	out := make([]models.SubtitleSegment, 0, len(source))
+	for start := 0; start < len(source); start += subtitleTranslationBlockSize {
+		end := start + subtitleTranslationBlockSize
+		if end > len(source) {
+			end = len(source)
+		}
+		block := source[start:end]
+		protectedTexts := make([]ProtectedText, 0, len(block))
+		for _, seg := range block {
+			protectedTexts = append(protectedTexts, ProtectText(seg.Text))
+		}
+		result, err := s.translator.TranslateText(ctx, provider.TranslationRequest{
+			SourceLocale: sourceLocale,
+			TargetLocale: targetLocale,
+			Text:         buildSubtitleTranslationHTMLBlock(protectedTexts),
+			MimeType:     "text/html",
+		})
+		if err != nil {
+			return nil, err
+		}
+		if result == nil {
+			return nil, fmt.Errorf("context subtitle translation returned empty result")
+		}
+		translatedTexts, err := parseSubtitleTranslationHTMLBlock(result.Text, len(block))
+		if err != nil {
+			return nil, err
+		}
+		for i, seg := range block {
+			out = append(out, models.SubtitleSegment{
+				SegmentIndex: seg.SegmentIndex,
+				StartMS:      seg.StartMS,
+				EndMS:        seg.EndMS,
+				Text:         RestoreProtectedText(translatedTexts[i], protectedTexts[i].Spans),
+				IsSource:     false,
+			})
+		}
+	}
+	return out, nil
+}
+
+func (s *SubtitleService) translateSegmentsIndividually(ctx context.Context, source []models.SubtitleSegment, sourceLocale, targetLocale string) ([]models.SubtitleSegment, error) {
 	out := make([]models.SubtitleSegment, 0, len(source))
 	protectedTexts := make([]ProtectedText, 0, len(source))
 	contents := make([]string, 0, len(source))
@@ -294,6 +352,9 @@ func (s *SubtitleService) translateSegments(ctx context.Context, source []models
 		if err != nil {
 			return nil, err
 		}
+		if result == nil {
+			return nil, fmt.Errorf("translation returned empty result for segment %d", i)
+		}
 		out = append(out, models.SubtitleSegment{
 			SegmentIndex: seg.SegmentIndex,
 			StartMS:      seg.StartMS,
@@ -301,6 +362,44 @@ func (s *SubtitleService) translateSegments(ctx context.Context, source []models
 			Text:         RestoreProtectedText(result.Text, protectedTexts[i].Spans),
 			IsSource:     false,
 		})
+	}
+	return out, nil
+}
+
+func buildSubtitleTranslationHTMLBlock(protectedTexts []ProtectedText) string {
+	var b strings.Builder
+	b.WriteString(`<div class="vihi-subtitle-translation">`)
+	for i, protected := range protectedTexts {
+		b.WriteString(`<p data-vihi-seg="`)
+		b.WriteString(strconv.Itoa(i))
+		b.WriteString(`">`)
+		b.WriteString(html.EscapeString(protected.Text))
+		b.WriteString(`</p>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func parseSubtitleTranslationHTMLBlock(value string, expected int) ([]string, error) {
+	out := make([]string, expected)
+	seen := make([]bool, expected)
+	matches := subtitleTranslationSegmentPattern.FindAllStringSubmatch(value, -1)
+	for _, match := range matches {
+		idx, err := strconv.Atoi(match[1])
+		if err != nil || idx < 0 || idx >= expected {
+			continue
+		}
+		text := NormalizeText(html.UnescapeString(htmlTagPattern.ReplaceAllString(match[2], " ")))
+		if text == "" {
+			return nil, fmt.Errorf("context subtitle translation returned empty segment %d", idx)
+		}
+		out[idx] = text
+		seen[idx] = true
+	}
+	for i, ok := range seen {
+		if !ok {
+			return nil, fmt.Errorf("context subtitle translation missing segment %d", i)
+		}
 	}
 	return out, nil
 }
