@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
@@ -13,6 +14,10 @@ import (
 )
 
 type MessageHandler func(context.Context, *natsgo.Msg) error
+
+type pullSubscription interface {
+	Fetch(batch int, opts ...natsgo.PullOpt) ([]*natsgo.Msg, error)
+}
 
 type Consumer struct {
 	nc  *natsgo.Conn
@@ -71,38 +76,74 @@ func (c *Consumer) Run(ctx context.Context, subject, durableSuffix string, handl
 		return fmt.Errorf("subscribe %s: %w", subject, err)
 	}
 	log.Printf("localization consumer subscribed subject=%s durable=%s stream=%s", subject, durable, stream)
+	return c.runPullLoop(ctx, subject, sub, handler)
+}
+
+func (c *Consumer) runPullLoop(ctx context.Context, subject string, sub pullSubscription, handler MessageHandler) error {
 	batchSize := c.cfg.PullBatchSize
 	if batchSize <= 0 {
 		batchSize = 1
+	}
+	concurrency := c.concurrencyForSubject(subject)
+	if batchSize > concurrency {
+		batchSize = concurrency
 	}
 	fetchTimeout := c.cfg.FetchTimeout
 	if fetchTimeout <= 0 {
 		fetchTimeout = 5 * time.Second
 	}
+	slots := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		default:
 		}
+		reserved := reserveSlots(ctx, slots, batchSize)
+		if reserved == 0 {
+			return nil
+		}
 		fetchCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
-		msgs, err := sub.Fetch(batchSize, natsgo.Context(fetchCtx))
+		msgs, err := sub.Fetch(reserved, natsgo.Context(fetchCtx))
 		cancel()
 		if err != nil {
+			releaseSlots(slots, reserved)
 			if errorsIsTimeout(err) {
 				continue
 			}
 			return fmt.Errorf("fetch %s: %w", subject, err)
 		}
+		if len(msgs) == 0 {
+			releaseSlots(slots, reserved)
+			continue
+		}
+		if len(msgs) < reserved {
+			releaseSlots(slots, reserved-len(msgs))
+		}
 		for _, msg := range msgs {
-			if err := c.handleMessage(ctx, msg, handler); err != nil {
-				log.Printf("localization handler failed subject=%s error=%v", subject, err)
-				_ = msg.Nak()
-				continue
-			}
-			_ = msg.Ack()
+			wg.Add(1)
+			go c.processMessage(ctx, subject, msg, handler, slots, &wg)
 		}
 	}
+}
+
+func (c *Consumer) processMessage(ctx context.Context, subject string, msg *natsgo.Msg, handler MessageHandler, slots chan struct{}, wg *sync.WaitGroup) {
+	defer wg.Done()
+	defer releaseSlots(slots, 1)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("localization handler panicked subject=%s panic=%v", subject, recovered)
+			_ = msg.Nak()
+		}
+	}()
+	if err := c.handleMessage(ctx, msg, handler); err != nil {
+		log.Printf("localization handler failed subject=%s error=%v", subject, err)
+		_ = msg.Nak()
+		return
+	}
+	_ = msg.Ack()
 }
 
 func (c *Consumer) handleMessage(ctx context.Context, msg *natsgo.Msg, handler MessageHandler) error {
@@ -111,6 +152,7 @@ func (c *Consumer) handleMessage(ctx context.Context, msg *natsgo.Msg, handler M
 		progressInterval = 10 * time.Second
 	}
 	done := make(chan struct{})
+	defer close(done)
 	go func() {
 		ticker := time.NewTicker(progressInterval)
 		defer ticker.Stop()
@@ -125,9 +167,59 @@ func (c *Consumer) handleMessage(ctx context.Context, msg *natsgo.Msg, handler M
 			}
 		}
 	}()
-	err := handler(ctx, msg)
-	close(done)
-	return err
+	return handler(ctx, msg)
+}
+
+func (c *Consumer) concurrencyForSubject(subject string) int {
+	switch strings.TrimSpace(subject) {
+	case strings.TrimSpace(c.cfg.TextUpsertSubject):
+		return positiveOrDefault(c.cfg.TextUpsertConcurrency, 1)
+	case strings.TrimSpace(c.cfg.TextDeleteSubject):
+		return positiveOrDefault(c.cfg.TextDeleteConcurrency, 1)
+	case strings.TrimSpace(c.cfg.SubtitleRequestSubject):
+		return positiveOrDefault(c.cfg.SubtitleConcurrency, 1)
+	default:
+		return 1
+	}
+}
+
+func reserveSlots(ctx context.Context, slots chan struct{}, max int) int {
+	if max <= 0 {
+		max = 1
+	}
+	reserved := 0
+	select {
+	case slots <- struct{}{}:
+		reserved++
+	case <-ctx.Done():
+		return 0
+	}
+	for reserved < max {
+		select {
+		case slots <- struct{}{}:
+			reserved++
+		default:
+			return reserved
+		}
+	}
+	return reserved
+}
+
+func releaseSlots(slots chan struct{}, count int) {
+	for i := 0; i < count; i++ {
+		select {
+		case <-slots:
+		default:
+			return
+		}
+	}
+}
+
+func positiveOrDefault(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
 }
 
 func errorsIsTimeout(err error) bool {

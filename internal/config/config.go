@@ -51,6 +51,9 @@ type NATSConfig struct {
 	TextDeleteSubject      string
 	SubtitleRequestSubject string
 	PullBatchSize          int
+	TextUpsertConcurrency  int
+	TextDeleteConcurrency  int
+	SubtitleConcurrency    int
 	FetchTimeout           time.Duration
 	AckWait                time.Duration
 	AckProgressInterval    time.Duration
@@ -130,6 +133,9 @@ func Load() (*Config, error) {
 			TextDeleteSubject:      getenv("NATS_TEXT_DELETE_SUBJECT", "vihi.localization.text.deleted.v1"),
 			SubtitleRequestSubject: getenv("NATS_SUBTITLE_REQUEST_SUBJECT", "vihi.localization.subtitles.requested.v1"),
 			PullBatchSize:          getenvInt("NATS_PULL_BATCH_SIZE", 1),
+			TextUpsertConcurrency:  getenvInt("NATS_TEXT_UPSERT_CONCURRENCY", 1),
+			TextDeleteConcurrency:  getenvInt("NATS_TEXT_DELETE_CONCURRENCY", 1),
+			SubtitleConcurrency:    getenvInt("NATS_SUBTITLE_REQUEST_CONCURRENCY", 1),
 			FetchTimeout:           getenvDuration("NATS_FETCH_TIMEOUT", 5*time.Second),
 			AckWait:                getenvDuration("NATS_ACK_WAIT", 30*time.Second),
 			AckProgressInterval:    getenvDuration("NATS_ACK_PROGRESS_INTERVAL", 10*time.Second),
