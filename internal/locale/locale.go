@@ -20,6 +20,7 @@ var Supported = []Definition{
 	{Code: "ta-IN", LanguageCode: "ta", RegionCode: "IN", GoogleSpeechCode: "ta-IN", GoogleTranslateCode: "ta", DisplayName: "Tamil", NativeName: "தமிழ்"},
 	{Code: "te-IN", LanguageCode: "te", RegionCode: "IN", GoogleSpeechCode: "te-IN", GoogleTranslateCode: "te", DisplayName: "Telugu", NativeName: "తెలుగు"},
 	{Code: "bn-IN", LanguageCode: "bn", RegionCode: "IN", GoogleSpeechCode: "bn-IN", GoogleTranslateCode: "bn", DisplayName: "Bengali", NativeName: "বাংলা"},
+	{Code: "or-IN", LanguageCode: "or", RegionCode: "IN", GoogleSpeechCode: "or-IN", GoogleTranslateCode: "or", DisplayName: "Odia", NativeName: "ଓଡ଼ିଆ"},
 	{Code: "mr-IN", LanguageCode: "mr", RegionCode: "IN", GoogleSpeechCode: "mr-IN", GoogleTranslateCode: "mr", DisplayName: "Marathi", NativeName: "मराठी"},
 	{Code: "gu-IN", LanguageCode: "gu", RegionCode: "IN", GoogleSpeechCode: "gu-IN", GoogleTranslateCode: "gu", DisplayName: "Gujarati", NativeName: "ગુજરાતી"},
 	{Code: "kn-IN", LanguageCode: "kn", RegionCode: "IN", GoogleSpeechCode: "kn-IN", GoogleTranslateCode: "kn", DisplayName: "Kannada", NativeName: "ಕನ್ನಡ"},

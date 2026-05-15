@@ -10,8 +10,8 @@ import (
 )
 
 func TestSpeechLanguageCodesPreferredFirstAndDedupe(t *testing.T) {
-	got := speechLanguageCodes("hi-IN", []string{"en-IN", "hi", "ta_IN", "unsupported"})
-	want := []string{"hi-IN", "en-IN", "ta-IN"}
+	got := speechLanguageCodes("or-IN", []string{"en-IN", "or", "ta_IN", "unsupported"})
+	want := []string{"or-IN", "en-IN", "ta-IN"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("speechLanguageCodes() = %#v, want %#v", got, want)
 	}

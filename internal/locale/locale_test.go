@@ -13,6 +13,9 @@ func TestNormalizeCanonicalIndiaLocales(t *testing.T) {
 		"hi":    "hi-IN",
 		"ta-IN": "ta-IN",
 		"ml_US": "ml-IN",
+		"or":    "or-IN",
+		"or-IN": "or-IN",
+		"or_IN": "or-IN",
 	}
 	for input, want := range cases {
 		if got := Normalize(input, Default); got != want {
@@ -32,5 +35,11 @@ func TestProviderLocaleAdapters(t *testing.T) {
 	}
 	if got := GoogleTranslateCode("en-IN"); got != "en" {
 		t.Fatalf("GoogleTranslateCode(en-IN) = %q", got)
+	}
+	if got := GoogleSpeechCode("or"); got != "or-IN" {
+		t.Fatalf("GoogleSpeechCode(or) = %q", got)
+	}
+	if got := GoogleTranslateCode("or-IN"); got != "or" {
+		t.Fatalf("GoogleTranslateCode(or-IN) = %q", got)
 	}
 }
