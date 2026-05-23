@@ -50,6 +50,7 @@ type NATSConfig struct {
 	TextUpsertSubject      string
 	TextDeleteSubject      string
 	SubtitleRequestSubject string
+	UserEventSubject       string
 	PullBatchSize          int
 	TextUpsertConcurrency  int
 	TextDeleteConcurrency  int
@@ -132,6 +133,7 @@ func Load() (*Config, error) {
 			TextUpsertSubject:      getenv("NATS_TEXT_UPSERT_SUBJECT", "vihi.localization.text.upserted.v1"),
 			TextDeleteSubject:      getenv("NATS_TEXT_DELETE_SUBJECT", "vihi.localization.text.deleted.v1"),
 			SubtitleRequestSubject: getenv("NATS_SUBTITLE_REQUEST_SUBJECT", "vihi.localization.subtitles.requested.v1"),
+			UserEventSubject:       getenv("NATS_SUBJECT_USER_EVENTS", "vihi.user.events.v1"),
 			PullBatchSize:          getenvInt("NATS_PULL_BATCH_SIZE", 1),
 			TextUpsertConcurrency:  getenvInt("NATS_TEXT_UPSERT_CONCURRENCY", 1),
 			TextDeleteConcurrency:  getenvInt("NATS_TEXT_DELETE_CONCURRENCY", 1),

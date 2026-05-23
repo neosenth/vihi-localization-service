@@ -51,6 +51,21 @@ func (c *Consumer) Close() {
 	}
 }
 
+func (c *Consumer) Publish(ctx context.Context, subject string, payload []byte, header natsgo.Header) error {
+	if !c.Enabled() {
+		return nil
+	}
+	msg := &natsgo.Msg{
+		Subject: subject,
+		Data:    payload,
+		Header:  header,
+	}
+	if _, err := c.js.PublishMsg(msg, natsgo.Context(ctx)); err != nil {
+		return fmt.Errorf("publish %s: %w", subject, err)
+	}
+	return nil
+}
+
 func (c *Consumer) Run(ctx context.Context, subject, durableSuffix string, handler MessageHandler) error {
 	if !c.Enabled() {
 		<-ctx.Done()
@@ -238,6 +253,8 @@ func streamForSubject(subject string) (string, error) {
 		"vihi.localization.text.deleted.v1",
 		"vihi.localization.subtitles.requested.v1":
 		return "LOCALIZATION_WORK", nil
+	case "vihi.user.events.v1":
+		return "USER_CHAT_EVENTS", nil
 	default:
 		return "", fmt.Errorf("unknown stream for subject %q", subject)
 	}

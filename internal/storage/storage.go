@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -93,6 +94,36 @@ func (s *MediaStorage) UploadCaption(ctx context.Context, userID, videoID, local
 		publicURL = fmt.Sprintf("https://%s.s3.amazonaws.com/%s", s.cfg.MediaBucket, key)
 	}
 	return s.cfg.MediaBucket, key, publicURL, nil
+}
+
+func (s *MediaStorage) DeleteObject(ctx context.Context, bucket, key string) error {
+	bucket = strings.TrimSpace(bucket)
+	key = strings.TrimSpace(key)
+	if bucket == "" || key == "" {
+		return nil
+	}
+	_, err := s.s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete media object: %w", err)
+	}
+	return nil
+}
+
+func (s *MediaStorage) DeleteGCSObject(ctx context.Context, key string) error {
+	key = strings.TrimSpace(key)
+	if s == nil || s.gcsClient == nil || strings.TrimSpace(s.gcsStaging) == "" || key == "" {
+		return nil
+	}
+	if err := s.gcsClient.Bucket(s.gcsStaging).Object(key).Delete(ctx); err != nil {
+		if errors.Is(err, storage.ErrObjectNotExist) {
+			return nil
+		}
+		return fmt.Errorf("delete gcs staging object: %w", err)
+	}
+	return nil
 }
 
 func (s *MediaStorage) validateStageRequest(sourceBucket, sourceKey, destKey string) (string, string, string, error) {

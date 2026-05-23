@@ -65,6 +65,7 @@ func main() {
 
 	textProcessor := jobs.NewTextProcessor(localizationSvc)
 	subtitleProcessor := jobs.NewSubtitleProcessor(subtitleSvc)
+	accountDeletionProcessor := jobs.NewAccountDeletionProcessor(db, mediaStorage, consumer, cfg.NATS.UserEventSubject)
 
 	var wg sync.WaitGroup
 	run := func(name, subject, durable string, fn localnats.MessageHandler) {
@@ -80,6 +81,7 @@ func main() {
 	run("text-upsert", cfg.NATS.TextUpsertSubject, "text-upsert", textProcessor.HandleUpsert)
 	run("text-delete", cfg.NATS.TextDeleteSubject, "text-delete", textProcessor.HandleDelete)
 	run("subtitle-request", cfg.NATS.SubtitleRequestSubject, "subtitle-request", subtitleProcessor.HandleRequest)
+	run("account-deletion", cfg.NATS.UserEventSubject, "account-deletion", accountDeletionProcessor.Handle)
 
 	log.Println("localization worker started")
 	<-ctx.Done()
