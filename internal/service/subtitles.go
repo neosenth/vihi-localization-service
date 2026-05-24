@@ -30,12 +30,26 @@ type CaptionRegistrar interface {
 	RegisterCaptionTrack(ctx context.Context, track models.SubtitleTrack) error
 }
 
+type subtitleRepository interface {
+	UpsertJob(ctx context.Context, job *models.SubtitleJob) (*models.SubtitleJob, error)
+	GetJob(ctx context.Context, id uuid.UUID) (*models.SubtitleJob, error)
+	MarkJobStatus(ctx context.Context, id uuid.UUID, status, detectedLocale string, failureReason *string) error
+	ReplaceSegments(ctx context.Context, jobID uuid.UUID, locale string, isSource bool, segments []models.SubtitleSegment) error
+	UpsertTrack(ctx context.Context, track *models.SubtitleTrack) (*models.SubtitleTrack, error)
+	ListTracksByJob(ctx context.Context, jobID uuid.UUID) ([]*models.SubtitleTrack, error)
+}
+
+type subtitleStorage interface {
+	StageS3ObjectToGCS(ctx context.Context, sourceBucket, sourceKey, destKey string) (string, error)
+	UploadCaption(ctx context.Context, userID, videoID, locale string, body []byte) (bucket, key, publicURL string, err error)
+}
+
 type SubtitleService struct {
 	cfg         config.LocalizationConfig
-	repo        *repository.SubtitleRepository
+	repo        subtitleRepository
 	translator  provider.TextTranslator
 	transcriber provider.TranscriptProvider
-	storage     *storage.MediaStorage
+	storage     subtitleStorage
 	registrar   CaptionRegistrar
 }
 
@@ -134,22 +148,68 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 	if err := s.compileAndRegister(runCtx, job, sourceLocale, true, sourceSegments); err != nil {
 		return s.failJob(ctx, job.ID, err)
 	}
+	targetFailures := make([]subtitleLocaleFailure, 0)
 	for _, locale := range normalizeRequestedLocales(job.RequestedLocales, s.cfg.SupportedLocales) {
 		if locale == sourceLocale {
 			continue
 		}
-		translated, err := s.translateSegments(runCtx, sourceSegments, sourceLocale, locale)
-		if err != nil {
-			return s.failJob(ctx, job.ID, err)
-		}
-		if err := s.repo.ReplaceSegments(runCtx, job.ID, locale, false, translated); err != nil {
-			return s.failJob(ctx, job.ID, err)
-		}
-		if err := s.compileAndRegister(runCtx, job, locale, false, translated); err != nil {
-			return s.failJob(ctx, job.ID, err)
+		if err := s.processSubtitleTargetLocale(runCtx, job, sourceSegments, sourceLocale, locale); err != nil {
+			targetFailures = append(targetFailures, subtitleLocaleFailure{Locale: locale, Err: err})
+			if runCtx.Err() != nil {
+				return s.failJob(ctx, job.ID, subtitleLocaleFailuresError(targetFailures))
+			}
+			continue
 		}
 	}
+	if len(targetFailures) > 0 {
+		return s.failJob(ctx, job.ID, subtitleLocaleFailuresError(targetFailures))
+	}
 	return s.repo.MarkJobStatus(ctx, job.ID, models.StatusReady, sourceLocale, nil)
+}
+
+func (s *SubtitleService) processSubtitleTargetLocale(
+	ctx context.Context,
+	job *models.SubtitleJob,
+	sourceSegments []models.SubtitleSegment,
+	sourceLocale string,
+	targetLocale string,
+) error {
+	translated, err := s.translateSegments(ctx, sourceSegments, sourceLocale, targetLocale)
+	if err != nil {
+		return fmt.Errorf("translate segments: %w", err)
+	}
+	if err := s.repo.ReplaceSegments(ctx, job.ID, targetLocale, false, translated); err != nil {
+		return fmt.Errorf("replace translated segments: %w", err)
+	}
+	if err := s.compileAndRegister(ctx, job, targetLocale, false, translated); err != nil {
+		return fmt.Errorf("compile/register caption track: %w", err)
+	}
+	return nil
+}
+
+type subtitleLocaleFailure struct {
+	Locale string
+	Err    error
+}
+
+func subtitleLocaleFailuresError(failures []subtitleLocaleFailure) error {
+	var b strings.Builder
+	b.WriteString("subtitle target locale failures")
+	for i, failure := range failures {
+		if i == 0 {
+			b.WriteString(": ")
+		} else {
+			b.WriteString("; ")
+		}
+		b.WriteString(failure.Locale)
+		b.WriteString(": ")
+		if failure.Err != nil {
+			b.WriteString(failure.Err.Error())
+		} else {
+			b.WriteString("unknown error")
+		}
+	}
+	return fmt.Errorf("%s", b.String())
 }
 
 func transcriptRequestForSpeech(gcsURI, preferredLocale string) provider.TranscriptRequest {

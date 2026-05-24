@@ -2,11 +2,16 @@ package service
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
+	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
 	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 type recordingSubtitleTranslator struct {
@@ -24,6 +29,81 @@ func (t *recordingSubtitleTranslator) TranslateText(ctx context.Context, req pro
 func (t *recordingSubtitleTranslator) TranslateTextBatch(ctx context.Context, req provider.TranslationBatchRequest) ([]*provider.TranslationResult, error) {
 	t.batchRequests = append(t.batchRequests, req)
 	return t.batchResponse, nil
+}
+
+type fakeSubtitleRepository struct {
+	statuses      []string
+	failureReason *string
+	replaced      []string
+	tracks        []models.SubtitleTrack
+}
+
+func (r *fakeSubtitleRepository) UpsertJob(ctx context.Context, job *models.SubtitleJob) (*models.SubtitleJob, error) {
+	return job, nil
+}
+
+func (r *fakeSubtitleRepository) GetJob(ctx context.Context, id uuid.UUID) (*models.SubtitleJob, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (r *fakeSubtitleRepository) MarkJobStatus(ctx context.Context, id uuid.UUID, status, detectedLocale string, failureReason *string) error {
+	r.statuses = append(r.statuses, status)
+	r.failureReason = failureReason
+	return nil
+}
+
+func (r *fakeSubtitleRepository) ReplaceSegments(ctx context.Context, jobID uuid.UUID, locale string, isSource bool, segments []models.SubtitleSegment) error {
+	r.replaced = append(r.replaced, locale)
+	return nil
+}
+
+func (r *fakeSubtitleRepository) UpsertTrack(ctx context.Context, track *models.SubtitleTrack) (*models.SubtitleTrack, error) {
+	out := *track
+	out.ID = uuid.New()
+	r.tracks = append(r.tracks, out)
+	return &out, nil
+}
+
+func (r *fakeSubtitleRepository) ListTracksByJob(ctx context.Context, jobID uuid.UUID) ([]*models.SubtitleTrack, error) {
+	return nil, nil
+}
+
+type fakeSubtitleStorage struct {
+	uploaded []string
+}
+
+func (s *fakeSubtitleStorage) StageS3ObjectToGCS(ctx context.Context, sourceBucket, sourceKey, destKey string) (string, error) {
+	return "gs://speech-staging/" + destKey, nil
+}
+
+func (s *fakeSubtitleStorage) UploadCaption(ctx context.Context, userID, videoID, locale string, body []byte) (bucket, key, publicURL string, err error) {
+	s.uploaded = append(s.uploaded, locale)
+	key = "videos/" + userID + "/" + videoID + "/captions/" + locale + ".vtt"
+	return "media", key, "https://media.example.test/" + key, nil
+}
+
+type fakeTranscriptProvider struct{}
+
+func (p fakeTranscriptProvider) Transcribe(ctx context.Context, req provider.TranscriptRequest) (*provider.TranscriptResult, error) {
+	return &provider.TranscriptResult{
+		DetectedLocale: "en-IN",
+		Segments: []provider.TranscriptSegment{
+			{StartMS: 0, EndMS: 1600, Text: "Hello friends"},
+		},
+	}, nil
+}
+
+type failingLocaleRegistrar struct {
+	failLocale string
+	attempts   []string
+}
+
+func (r *failingLocaleRegistrar) RegisterCaptionTrack(ctx context.Context, track models.SubtitleTrack) error {
+	r.attempts = append(r.attempts, track.Locale)
+	if track.Locale == r.failLocale {
+		return errors.New("video-service rejected locale")
+	}
+	return nil
 }
 
 func TestValidateSpeechAudioSource(t *testing.T) {
@@ -66,6 +146,57 @@ func TestTranscriptRequestForSpeechDoesNotUseTranslationTargetsAsCandidates(t *t
 	}
 	if len(req.CandidateLocales) != 0 {
 		t.Fatalf("CandidateLocales = %#v, want empty so translation targets are not sent to Speech", req.CandidateLocales)
+	}
+}
+
+func TestProcessJobContinuesAfterTargetLocaleRegistrationFailure(t *testing.T) {
+	t.Parallel()
+
+	locales := []string{"en-IN", "hi-IN", "ta-IN", "te-IN", "bn-IN", "or-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN"}
+	repo := &fakeSubtitleRepository{}
+	registrar := &failingLocaleRegistrar{failLocale: "or-IN"}
+	service := &SubtitleService{
+		cfg: config.LocalizationConfig{
+			DefaultLocale:    "en-IN",
+			SupportedLocales: locales,
+		},
+		repo: repo,
+		translator: &recordingSubtitleTranslator{
+			textResponse: `<div class="vihi-subtitle-translation"><p data-vihi-seg="0">Translated caption</p></div>`,
+		},
+		transcriber: fakeTranscriptProvider{},
+		storage:     &fakeSubtitleStorage{},
+		registrar:   registrar,
+	}
+	job := &models.SubtitleJob{
+		ID:                uuid.New(),
+		VideoID:           "video-id",
+		UserID:            "user-id",
+		SourceMediaBucket: "media",
+		SourceMediaKey:    "videos/user-id/video-id/audio/speech.flac",
+		RequestedLocales:  pq.StringArray(locales),
+		Status:            models.StatusPending,
+	}
+
+	err := service.ProcessJob(context.Background(), job)
+	if err == nil {
+		t.Fatal("ProcessJob returned nil, want failed job after target locale registration failure")
+	}
+	if !strings.Contains(err.Error(), "or-IN") || !strings.Contains(err.Error(), "video-service rejected locale") {
+		t.Fatalf("ProcessJob error = %q, want target locale and root cause", err.Error())
+	}
+	wantAttempts := []string{"en-IN", "hi-IN", "ta-IN", "te-IN", "bn-IN", "or-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN"}
+	if !reflect.DeepEqual(registrar.attempts, wantAttempts) {
+		t.Fatalf("register attempts = %#v, want %#v", registrar.attempts, wantAttempts)
+	}
+	if len(repo.statuses) != 2 || repo.statuses[0] != models.StatusProcessing || repo.statuses[1] != models.StatusFailed {
+		t.Fatalf("statuses = %#v, want processing then failed", repo.statuses)
+	}
+	if repo.failureReason == nil || !strings.Contains(*repo.failureReason, "or-IN") {
+		t.Fatalf("failure reason = %#v, want failed locale", repo.failureReason)
+	}
+	if !reflect.DeepEqual(repo.replaced, wantAttempts) {
+		t.Fatalf("replaced locales = %#v, want all locales despite one registration failure", repo.replaced)
 	}
 }
 
