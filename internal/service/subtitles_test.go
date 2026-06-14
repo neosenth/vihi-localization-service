@@ -36,6 +36,7 @@ type fakeSubtitleRepository struct {
 	failureReason *string
 	replaced      []string
 	tracks        []models.SubtitleTrack
+	presetTracks  []*models.SubtitleTrack
 }
 
 func (r *fakeSubtitleRepository) UpsertJob(ctx context.Context, job *models.SubtitleJob) (*models.SubtitleJob, error) {
@@ -65,7 +66,7 @@ func (r *fakeSubtitleRepository) UpsertTrack(ctx context.Context, track *models.
 }
 
 func (r *fakeSubtitleRepository) ListTracksByJob(ctx context.Context, jobID uuid.UUID) ([]*models.SubtitleTrack, error) {
-	return nil, nil
+	return r.presetTracks, nil
 }
 
 type fakeSubtitleStorage struct {
@@ -239,8 +240,7 @@ func TestFilterTranscriptSegmentsRejectsNonSpeechContent(t *testing.T) {
 	t.Parallel()
 
 	service := &SubtitleService{cfg: config.LocalizationConfig{}}
-	job := &models.SubtitleJob{ID: uuid.New(), VideoID: "video-id"}
-	got := service.filterTranscriptSegments(job, []provider.TranscriptSegment{
+	got := service.filterTranscriptSegments([]provider.TranscriptSegment{
 		{StartMS: 0, EndMS: 2000, Text: "3 1 2 3 0 0 0 0 0 0", Confidence: 0.95},
 		{StartMS: 2000, EndMS: 3000, Text: "Call 911 now", Confidence: 0.4},
 		{StartMS: 3000, EndMS: 4000, Text: "100", Confidence: 0.9},
@@ -258,8 +258,7 @@ func TestFilterTranscriptSegmentsAppliesConfidenceThreshold(t *testing.T) {
 	t.Parallel()
 
 	service := &SubtitleService{cfg: config.LocalizationConfig{SpeechMinConfidence: 0.5}}
-	job := &models.SubtitleJob{ID: uuid.New(), VideoID: "video-id"}
-	got := service.filterTranscriptSegments(job, []provider.TranscriptSegment{
+	got := service.filterTranscriptSegments([]provider.TranscriptSegment{
 		{StartMS: 0, EndMS: 1000, Text: "clear speech here", Confidence: 0.8},
 		{StartMS: 1000, EndMS: 2000, Text: "mumbled noise", Confidence: 0.2},
 	})
@@ -321,6 +320,72 @@ func TestProcessJobCompletesReadyWithNoTrackWhenNoSpeechDetected(t *testing.T) {
 	}
 	if len(registrar.attempts) != 0 {
 		t.Fatalf("expected no caption registration attempts; attempts=%#v", registrar.attempts)
+	}
+}
+
+type recordingRegistrar struct {
+	registrations []models.SubtitleTrack
+}
+
+func (r *recordingRegistrar) RegisterCaptionTrack(ctx context.Context, track models.SubtitleTrack) error {
+	r.registrations = append(r.registrations, track)
+	return nil
+}
+
+func TestProcessJobClearsExistingTracksWhenNoSpeechDetected(t *testing.T) {
+	t.Parallel()
+
+	repo := &fakeSubtitleRepository{
+		presetTracks: []*models.SubtitleTrack{
+			{VideoID: "video-id", Locale: "en-IN", IsSource: true, FileFormat: "vtt", Status: models.StatusReady},
+			{VideoID: "video-id", Locale: "hi-IN", FileFormat: "vtt", Status: models.StatusReady},
+		},
+	}
+	registrar := &recordingRegistrar{}
+	storage := &fakeSubtitleStorage{}
+	service := &SubtitleService{
+		cfg:         config.LocalizationConfig{DefaultLocale: "en-IN", SupportedLocales: []string{"en-IN", "hi-IN"}},
+		repo:        repo,
+		translator:  &recordingSubtitleTranslator{},
+		transcriber: stubTranscriptProvider{result: &provider.TranscriptResult{
+			DetectedLocale: "en-IN",
+			Segments:       []provider.TranscriptSegment{{StartMS: 0, EndMS: 2000, Text: "3123000000", Confidence: 0.97}},
+		}},
+		storage:   storage,
+		registrar: registrar,
+	}
+	job := &models.SubtitleJob{
+		ID:                uuid.New(),
+		VideoID:           "video-id",
+		UserID:            "user-id",
+		SourceMediaBucket: "media",
+		SourceMediaKey:    "videos/user-id/video-id/audio/speech.flac",
+		RequestedLocales:  pq.StringArray([]string{"en-IN", "hi-IN"}),
+		Status:            models.StatusPending,
+	}
+
+	if err := service.ProcessJob(context.Background(), job); err != nil {
+		t.Fatalf("ProcessJob returned error: %v", err)
+	}
+	// Each pre-existing track must be re-registered with a non-served status so
+	// video-service stops serving the stale (hallucinated) caption.
+	if len(registrar.registrations) != 2 {
+		t.Fatalf("registrations = %d, want 2 (en-IN, hi-IN)", len(registrar.registrations))
+	}
+	for _, reg := range registrar.registrations {
+		if reg.Status != models.StatusDeleted {
+			t.Fatalf("track %s re-registered with status %q, want %q", reg.Locale, reg.Status, models.StatusDeleted)
+		}
+	}
+	// Local segments cleared for both locales, no new caption track uploaded, job ready.
+	if !reflect.DeepEqual(repo.replaced, []string{"en-IN", "hi-IN"}) {
+		t.Fatalf("replaced (cleared) locales = %#v, want en-IN, hi-IN", repo.replaced)
+	}
+	if len(storage.uploaded) != 0 {
+		t.Fatalf("expected no caption uploads, got %#v", storage.uploaded)
+	}
+	if repo.statuses[len(repo.statuses)-1] != models.StatusReady || repo.failureReason != nil {
+		t.Fatalf("job should end ready with no failure; statuses=%#v reason=%#v", repo.statuses, repo.failureReason)
 	}
 }
 

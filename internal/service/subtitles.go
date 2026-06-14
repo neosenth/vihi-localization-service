@@ -128,7 +128,7 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		return s.failJob(ctx, job.ID, err)
 	}
 	sourceLocale := NormalizeLocale(transcript.DetectedLocale, s.cfg.DefaultLocale)
-	keptSegments := s.filterTranscriptSegments(job, transcript.Segments)
+	keptSegments := s.filterTranscriptSegments(transcript.Segments)
 	normalizedTranscriptSegments := normalizeTranscriptSegments(keptSegments)
 	sourceSegments := make([]models.SubtitleSegment, 0, len(normalizedTranscriptSegments))
 	for i, seg := range normalizedTranscriptSegments {
@@ -142,9 +142,13 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 	}
 	if len(sourceSegments) == 0 {
 		// No usable speech detected (silent/music/ambient video or all segments
-		// rejected as hallucinations). Complete the job cleanly with no caption
-		// track so the player simply shows no CC, rather than failing the job.
-		log.Printf("[subtitle] job=%s video=%s no usable speech segments; completing with no caption track", job.ID, job.VideoID)
+		// rejected as hallucinations). Remove any caption tracks a previous run may
+		// have produced (e.g. earlier hallucinated captions), then complete the job
+		// cleanly with no caption track so the player simply shows no CC.
+		if err := s.removeExistingCaptionTracks(runCtx, job); err != nil {
+			return s.failJob(ctx, job.ID, fmt.Errorf("clear stale caption tracks: %w", err))
+		}
+		log.Printf("[subtitle] job=%s video=%s no usable speech detected; cleared any existing caption tracks", job.ID, job.VideoID)
 		return s.repo.MarkJobStatus(ctx, job.ID, models.StatusReady, sourceLocale, nil)
 	}
 	if err := s.repo.ReplaceSegments(runCtx, job.ID, sourceLocale, true, sourceSegments); err != nil {
@@ -226,30 +230,21 @@ func transcriptRequestForSpeech(gcsURI, preferredLocale string) provider.Transcr
 
 // filterTranscriptSegments drops ASR hallucinations before they become captions.
 // Two independent gates:
-//   - content heuristic (always on): rejects cues with no alphabetic content, which
-//     is the common shape of non-speech hallucinations (e.g. "3123000000").
+//   - content heuristic (always on): rejects cues with no letter content, which is
+//     the shape of non-speech hallucinations (e.g. "3123000000"). This is the
+//     effective guard — measured Chirp 2 confidence does not separate
+//     hallucinations from real speech (a "0 1 2 3..." cue scored higher than real
+//     speech), so the confidence gate below stays disabled by default.
 //   - confidence threshold (SPEECH_MIN_CONFIDENCE, default 0.0 = disabled): drops
-//     cues below the configured confidence. Disabled by default until real Chirp 2
-//     confidence values are observed via the temporary logging below.
-//
-// TODO(subtitles): the per-segment confidence logging below is temporary, added to
-// tune SPEECH_MIN_CONFIDENCE against real Chirp 2 output. Remove once a threshold
-// is chosen and enabled.
-func (s *SubtitleService) filterTranscriptSegments(job *models.SubtitleJob, segments []provider.TranscriptSegment) []provider.TranscriptSegment {
+//     cues below the configured confidence; left as an operator knob only.
+func (s *SubtitleService) filterTranscriptSegments(segments []provider.TranscriptSegment) []provider.TranscriptSegment {
 	minConfidence := float32(s.cfg.SpeechMinConfidence)
 	out := make([]provider.TranscriptSegment, 0, len(segments))
 	for _, seg := range segments {
-		text := NormalizeText(seg.Text)
-		reason := ""
-		switch {
-		case !hasSpeechContent(text):
-			reason = "no-alpha-content"
-		case minConfidence > 0 && seg.Confidence < minConfidence:
-			reason = "below-min-confidence"
+		if !hasSpeechContent(NormalizeText(seg.Text)) {
+			continue
 		}
-		log.Printf("[subtitle-confidence] job=%s video=%s conf=%.3f kept=%t reason=%q text=%q",
-			job.ID, job.VideoID, seg.Confidence, reason == "", reason, text)
-		if reason != "" {
+		if minConfidence > 0 && seg.Confidence < minConfidence {
 			continue
 		}
 		out = append(out, seg)
@@ -524,6 +519,38 @@ func (s *SubtitleService) compileAndRegister(ctx context.Context, job *models.Su
 	}
 	if s.registrar != nil {
 		return s.registrar.RegisterCaptionTrack(ctx, *track)
+	}
+	return nil
+}
+
+// removeExistingCaptionTracks hides and clears any caption tracks a previous run
+// registered for the job. video-service only serves tracks whose status is
+// completed/ready, so re-registering each track with a "deleted" status removes it
+// from the player without needing a dedicated delete RPC. The matching local
+// segments and track rows are cleared too so localization state stays consistent.
+func (s *SubtitleService) removeExistingCaptionTracks(ctx context.Context, job *models.SubtitleJob) error {
+	tracks, err := s.repo.ListTracksByJob(ctx, job.ID)
+	if err != nil {
+		return err
+	}
+	for _, track := range tracks {
+		if track == nil || track.Status == models.StatusDeleted {
+			continue
+		}
+		if s.registrar != nil {
+			hidden := *track
+			hidden.Status = models.StatusDeleted
+			if err := s.registrar.RegisterCaptionTrack(ctx, hidden); err != nil {
+				return fmt.Errorf("deregister caption track locale=%s: %w", track.Locale, err)
+			}
+		}
+		if err := s.repo.ReplaceSegments(ctx, job.ID, track.Locale, track.IsSource, nil); err != nil {
+			return fmt.Errorf("clear segments locale=%s: %w", track.Locale, err)
+		}
+		track.Status = models.StatusDeleted
+		if _, err := s.repo.UpsertTrack(ctx, track); err != nil {
+			return fmt.Errorf("mark track deleted locale=%s: %w", track.Locale, err)
+		}
 	}
 	return nil
 }
