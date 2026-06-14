@@ -38,6 +38,20 @@ func NormalizeText(value string) string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
+// hasSpeechContent reports whether text plausibly contains spoken words rather
+// than an ASR hallucination on non-speech audio. Speech recognizers (Chirp 2)
+// frequently decode music/ambient noise/silence into bare digit strings such as
+// "3123000000"; requiring at least one alphabetic rune deterministically rejects
+// those while keeping legitimate cues that mix letters and digits ("Call 911").
+func hasSpeechContent(text string) bool {
+	for _, r := range text {
+		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
 func HashText(locale, text string, normalizationVersion int) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		NormalizeLocale(locale, ""),

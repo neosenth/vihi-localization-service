@@ -37,9 +37,10 @@ type LanguageDetector interface {
 }
 
 type TranscriptSegment struct {
-	StartMS int
-	EndMS   int
-	Text    string
+	StartMS    int
+	EndMS      int
+	Text       string
+	Confidence float32
 }
 
 type TranscriptRequest struct {

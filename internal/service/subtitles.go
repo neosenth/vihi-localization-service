@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"log"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -127,7 +128,8 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		return s.failJob(ctx, job.ID, err)
 	}
 	sourceLocale := NormalizeLocale(transcript.DetectedLocale, s.cfg.DefaultLocale)
-	normalizedTranscriptSegments := normalizeTranscriptSegments(transcript.Segments)
+	keptSegments := s.filterTranscriptSegments(job, transcript.Segments)
+	normalizedTranscriptSegments := normalizeTranscriptSegments(keptSegments)
 	sourceSegments := make([]models.SubtitleSegment, 0, len(normalizedTranscriptSegments))
 	for i, seg := range normalizedTranscriptSegments {
 		sourceSegments = append(sourceSegments, models.SubtitleSegment{
@@ -139,8 +141,11 @@ func (s *SubtitleService) ProcessJob(ctx context.Context, job *models.SubtitleJo
 		})
 	}
 	if len(sourceSegments) == 0 {
-		err := fmt.Errorf("no speech segments detected")
-		return s.failJob(ctx, job.ID, err)
+		// No usable speech detected (silent/music/ambient video or all segments
+		// rejected as hallucinations). Complete the job cleanly with no caption
+		// track so the player simply shows no CC, rather than failing the job.
+		log.Printf("[subtitle] job=%s video=%s no usable speech segments; completing with no caption track", job.ID, job.VideoID)
+		return s.repo.MarkJobStatus(ctx, job.ID, models.StatusReady, sourceLocale, nil)
 	}
 	if err := s.repo.ReplaceSegments(runCtx, job.ID, sourceLocale, true, sourceSegments); err != nil {
 		return s.failJob(ctx, job.ID, err)
@@ -217,6 +222,39 @@ func transcriptRequestForSpeech(gcsURI, preferredLocale string) provider.Transcr
 		GCSURI:          gcsURI,
 		PreferredLocale: preferredLocale,
 	}
+}
+
+// filterTranscriptSegments drops ASR hallucinations before they become captions.
+// Two independent gates:
+//   - content heuristic (always on): rejects cues with no alphabetic content, which
+//     is the common shape of non-speech hallucinations (e.g. "3123000000").
+//   - confidence threshold (SPEECH_MIN_CONFIDENCE, default 0.0 = disabled): drops
+//     cues below the configured confidence. Disabled by default until real Chirp 2
+//     confidence values are observed via the temporary logging below.
+//
+// TODO(subtitles): the per-segment confidence logging below is temporary, added to
+// tune SPEECH_MIN_CONFIDENCE against real Chirp 2 output. Remove once a threshold
+// is chosen and enabled.
+func (s *SubtitleService) filterTranscriptSegments(job *models.SubtitleJob, segments []provider.TranscriptSegment) []provider.TranscriptSegment {
+	minConfidence := float32(s.cfg.SpeechMinConfidence)
+	out := make([]provider.TranscriptSegment, 0, len(segments))
+	for _, seg := range segments {
+		text := NormalizeText(seg.Text)
+		reason := ""
+		switch {
+		case !hasSpeechContent(text):
+			reason = "no-alpha-content"
+		case minConfidence > 0 && seg.Confidence < minConfidence:
+			reason = "below-min-confidence"
+		}
+		log.Printf("[subtitle-confidence] job=%s video=%s conf=%.3f kept=%t reason=%q text=%q",
+			job.ID, job.VideoID, seg.Confidence, reason == "", reason, text)
+		if reason != "" {
+			continue
+		}
+		out = append(out, seg)
+	}
+	return out
 }
 
 func normalizeTranscriptSegments(segments []provider.TranscriptSegment) []provider.TranscriptSegment {

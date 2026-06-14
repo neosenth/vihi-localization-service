@@ -227,6 +227,103 @@ func TestNormalizeTranscriptSegmentsSplitsLongCue(t *testing.T) {
 	}
 }
 
+type stubTranscriptProvider struct {
+	result *provider.TranscriptResult
+}
+
+func (p stubTranscriptProvider) Transcribe(ctx context.Context, req provider.TranscriptRequest) (*provider.TranscriptResult, error) {
+	return p.result, nil
+}
+
+func TestFilterTranscriptSegmentsRejectsNonSpeechContent(t *testing.T) {
+	t.Parallel()
+
+	service := &SubtitleService{cfg: config.LocalizationConfig{}}
+	job := &models.SubtitleJob{ID: uuid.New(), VideoID: "video-id"}
+	got := service.filterTranscriptSegments(job, []provider.TranscriptSegment{
+		{StartMS: 0, EndMS: 2000, Text: "3 1 2 3 0 0 0 0 0 0", Confidence: 0.95},
+		{StartMS: 2000, EndMS: 3000, Text: "Call 911 now", Confidence: 0.4},
+		{StartMS: 3000, EndMS: 4000, Text: "100", Confidence: 0.9},
+	})
+
+	if len(got) != 1 {
+		t.Fatalf("len(kept) = %d, want 1: %#v", len(got), got)
+	}
+	if got[0].Text != "Call 911 now" {
+		t.Fatalf("kept segment = %q, want the cue containing letters", got[0].Text)
+	}
+}
+
+func TestFilterTranscriptSegmentsAppliesConfidenceThreshold(t *testing.T) {
+	t.Parallel()
+
+	service := &SubtitleService{cfg: config.LocalizationConfig{SpeechMinConfidence: 0.5}}
+	job := &models.SubtitleJob{ID: uuid.New(), VideoID: "video-id"}
+	got := service.filterTranscriptSegments(job, []provider.TranscriptSegment{
+		{StartMS: 0, EndMS: 1000, Text: "clear speech here", Confidence: 0.8},
+		{StartMS: 1000, EndMS: 2000, Text: "mumbled noise", Confidence: 0.2},
+	})
+
+	if len(got) != 1 {
+		t.Fatalf("len(kept) = %d, want 1: %#v", len(got), got)
+	}
+	if got[0].Text != "clear speech here" {
+		t.Fatalf("kept segment = %q, want the high-confidence cue", got[0].Text)
+	}
+}
+
+func TestProcessJobCompletesReadyWithNoTrackWhenNoSpeechDetected(t *testing.T) {
+	t.Parallel()
+
+	repo := &fakeSubtitleRepository{}
+	storage := &fakeSubtitleStorage{}
+	registrar := &failingLocaleRegistrar{}
+	service := &SubtitleService{
+		cfg: config.LocalizationConfig{
+			DefaultLocale:    "en-IN",
+			SupportedLocales: []string{"en-IN", "hi-IN"},
+		},
+		repo:        repo,
+		translator:  &recordingSubtitleTranslator{},
+		transcriber: stubTranscriptProvider{result: &provider.TranscriptResult{
+			DetectedLocale: "en-IN",
+			Segments: []provider.TranscriptSegment{
+				{StartMS: 0, EndMS: 2000, Text: "3123000000", Confidence: 0.97},
+			},
+		}},
+		storage:   storage,
+		registrar: registrar,
+	}
+	job := &models.SubtitleJob{
+		ID:                uuid.New(),
+		VideoID:           "video-id",
+		UserID:            "user-id",
+		SourceMediaBucket: "media",
+		SourceMediaKey:    "videos/user-id/video-id/audio/speech.flac",
+		RequestedLocales:  pq.StringArray([]string{"en-IN", "hi-IN"}),
+		Status:            models.StatusPending,
+	}
+
+	if err := service.ProcessJob(context.Background(), job); err != nil {
+		t.Fatalf("ProcessJob returned error, want clean no-speech completion: %v", err)
+	}
+	if len(repo.statuses) != 2 || repo.statuses[0] != models.StatusProcessing || repo.statuses[1] != models.StatusReady {
+		t.Fatalf("statuses = %#v, want processing then ready", repo.statuses)
+	}
+	if repo.failureReason != nil {
+		t.Fatalf("failureReason = %#v, want nil for no-speech outcome", repo.failureReason)
+	}
+	if len(repo.tracks) != 0 || len(storage.uploaded) != 0 {
+		t.Fatalf("expected no caption tracks; tracks=%#v uploaded=%#v", repo.tracks, storage.uploaded)
+	}
+	if len(repo.replaced) != 0 {
+		t.Fatalf("expected no segments replaced; replaced=%#v", repo.replaced)
+	}
+	if len(registrar.attempts) != 0 {
+		t.Fatalf("expected no caption registration attempts; attempts=%#v", registrar.attempts)
+	}
+}
+
 func TestTranslateSegmentsUsesContextHTMLBlock(t *testing.T) {
 	t.Parallel()
 

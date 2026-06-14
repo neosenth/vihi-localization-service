@@ -80,6 +80,7 @@ func TestTranscriptSegmentsFromWordsChunksBySentenceTiming(t *testing.T) {
 		},
 		0,
 		4700,
+		0.9,
 	)
 
 	if len(segments) != 2 {

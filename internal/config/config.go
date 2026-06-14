@@ -67,6 +67,7 @@ type LocalizationConfig struct {
 	GlossaryVersion      string
 	MaxTextLength        int
 	SubtitleJobTimeout   time.Duration
+	SpeechMinConfidence  float64
 }
 
 type GoogleConfig struct {
@@ -149,6 +150,7 @@ func Load() (*Config, error) {
 			GlossaryVersion:      getenv("GLOSSARY_VERSION", "v1"),
 			MaxTextLength:        getenvInt("MAX_TEXT_LENGTH", 5000),
 			SubtitleJobTimeout:   getenvDuration("SUBTITLE_JOB_TIMEOUT", 15*time.Minute),
+			SpeechMinConfidence:  getenvFloat("SPEECH_MIN_CONFIDENCE", 0.0),
 		},
 		Google: GoogleConfig{
 			ProjectID:           getenv("GOOGLE_CLOUD_PROJECT", ""),
@@ -267,6 +269,15 @@ func getenvBool(key string, fallback bool) bool {
 			return true
 		case "0", "false", "no", "n":
 			return false
+		}
+	}
+	return fallback
+}
+
+func getenvFloat(key string, fallback float64) float64 {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
+			return parsed
 		}
 	}
 	return fallback

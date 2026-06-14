@@ -115,7 +115,7 @@ func (c *SpeechClient) Transcribe(ctx context.Context, req provider.TranscriptRe
 					end = start + 2500
 				}
 			}
-			segments = append(segments, transcriptSegmentsFromWords(text, alternative.GetWords(), start, end)...)
+			segments = append(segments, transcriptSegmentsFromWords(text, alternative.GetWords(), start, end, alternative.GetConfidence())...)
 		}
 	}
 	return &provider.TranscriptResult{DetectedLocale: locale.Normalize(detectedLocale, appLocale), Segments: segments}, nil
@@ -167,7 +167,7 @@ func wordBoundsMS(words []*speechv2pb.WordInfo) (int, int) {
 	return start, end
 }
 
-func transcriptSegmentsFromWords(text string, words []*speechv2pb.WordInfo, fallbackStart, fallbackEnd int) []provider.TranscriptSegment {
+func transcriptSegmentsFromWords(text string, words []*speechv2pb.WordInfo, fallbackStart, fallbackEnd int, altConfidence float32) []provider.TranscriptSegment {
 	const (
 		maxCueDurationMS = 4500
 		maxCueChars      = 56
@@ -186,7 +186,7 @@ func transcriptSegmentsFromWords(text string, words []*speechv2pb.WordInfo, fall
 		usableWords = append(usableWords, word)
 	}
 	if len(usableWords) == 0 {
-		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text}}
+		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text, Confidence: altConfidence}}
 	}
 
 	out := make([]provider.TranscriptSegment, 0, len(usableWords)/maxCueWords+1)
@@ -213,16 +213,35 @@ func transcriptSegmentsFromWords(text string, words []*speechv2pb.WordInfo, fall
 		startMS := durationMS(usableWords[groupStart].GetStartOffset())
 		endMS := durationMS(usableWords[groupEnd-1].GetEndOffset())
 		out = append(out, provider.TranscriptSegment{
-			StartMS: startMS,
-			EndMS:   endMS,
-			Text:    strings.TrimSpace(groupText),
+			StartMS:    startMS,
+			EndMS:      endMS,
+			Text:       strings.TrimSpace(groupText),
+			Confidence: wordGroupConfidence(usableWords[groupStart:groupEnd], altConfidence),
 		})
 		groupStart = groupEnd
 	}
 	if len(out) == 0 {
-		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text}}
+		return []provider.TranscriptSegment{{StartMS: fallbackStart, EndMS: fallbackEnd, Text: text, Confidence: altConfidence}}
 	}
 	return out
+}
+
+// wordGroupConfidence averages the per-word confidence for a cue, falling back to
+// the alternative-level confidence when Google does not populate word confidences
+// (e.g. some Chirp configurations report 0 for every word).
+func wordGroupConfidence(words []*speechv2pb.WordInfo, altConfidence float32) float32 {
+	var sum float32
+	var count int
+	for _, word := range words {
+		if c := word.GetConfidence(); c > 0 {
+			sum += c
+			count++
+		}
+	}
+	if count == 0 {
+		return altConfidence
+	}
+	return sum / float32(count)
 }
 
 func appendCaptionWord(text, word string) string {
