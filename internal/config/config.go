@@ -122,10 +122,8 @@ func Load() (*Config, error) {
 			},
 		},
 		Database: DatabaseConfig{
-			URL: databaseURL(),
-			// Default sized for the merged server+worker binary: the API
-			// request path and all consumer lanes share this one pool.
-			MaxOpenConns:    getenvInt("DB_MAX_OPEN_CONNS", 50),
+			URL:             databaseURL(),
+			MaxOpenConns:    getenvInt("DB_MAX_OPEN_CONNS", 25),
 			MaxIdleConns:    getenvInt("DB_MAX_IDLE_CONNS", 5),
 			ConnMaxLifetime: getenvDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
 		},

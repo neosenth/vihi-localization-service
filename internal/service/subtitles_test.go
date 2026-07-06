@@ -282,8 +282,8 @@ func TestProcessJobCompletesReadyWithNoTrackWhenNoSpeechDetected(t *testing.T) {
 			DefaultLocale:    "en-IN",
 			SupportedLocales: []string{"en-IN", "hi-IN"},
 		},
-		repo:       repo,
-		translator: &recordingSubtitleTranslator{},
+		repo:        repo,
+		translator:  &recordingSubtitleTranslator{},
 		transcriber: stubTranscriptProvider{result: &provider.TranscriptResult{
 			DetectedLocale: "en-IN",
 			Segments: []provider.TranscriptSegment{
@@ -344,9 +344,9 @@ func TestProcessJobClearsExistingTracksWhenNoSpeechDetected(t *testing.T) {
 	registrar := &recordingRegistrar{}
 	storage := &fakeSubtitleStorage{}
 	service := &SubtitleService{
-		cfg:        config.LocalizationConfig{DefaultLocale: "en-IN", SupportedLocales: []string{"en-IN", "hi-IN"}},
-		repo:       repo,
-		translator: &recordingSubtitleTranslator{},
+		cfg:         config.LocalizationConfig{DefaultLocale: "en-IN", SupportedLocales: []string{"en-IN", "hi-IN"}},
+		repo:        repo,
+		translator:  &recordingSubtitleTranslator{},
 		transcriber: stubTranscriptProvider{result: &provider.TranscriptResult{
 			DetectedLocale: "en-IN",
 			Segments:       []provider.TranscriptSegment{{StartMS: 0, EndMS: 2000, Text: "3123000000", Confidence: 0.97}},

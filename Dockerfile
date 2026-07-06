@@ -20,8 +20,9 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build the application (single binary: TARGET env selects server/worker/all)
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/localization-server ./cmd/server
+# Build the application
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/localization-server ./cmd/server && \
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/localization-worker ./cmd/worker
 
 # Migrate stage - get golang-migrate binary
 FROM migrate/migrate:v4.19.1 AS migrate
@@ -41,6 +42,7 @@ WORKDIR /app
 
 # Copy binary from builder
 COPY --from=builder /app/bin/localization-server .
+COPY --from=builder /app/bin/localization-worker .
 COPY docker-entrypoint.sh .
 
 # Copy migrations (for running migrations)
@@ -59,11 +61,10 @@ USER vihi
 # Expose port
 EXPOSE 8021
 
-# Health check (worker-only mode runs no HTTP server, so skip the probe)
+# Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD if [ "${TARGET:-all}" = "worker" ]; then exit 0; fi; wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1
+    CMD if [ "${TARGET:-server}" = "worker" ]; then exit 0; fi; wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1
 
-# Run the single binary. TARGET selects the role set: unset/"all" runs the
-# HTTP server plus the NATS worker consumers in one process; "server" or
-# "worker" restrict it to that role only.
+# Run the selected application target. Defaults to the HTTP server, while
+# TARGET=worker starts the queue consumer binary in worker deployments.
 ENTRYPOINT ["./docker-entrypoint.sh"]

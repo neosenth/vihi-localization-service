@@ -1,8 +1,17 @@
 #!/bin/sh
 set -eu
 
-# One binary serves every role. The binary reads TARGET itself:
-#   unset/"" or "all" -> server + worker in one process
-#   "server"          -> Connect API server only
-#   "worker"          -> NATS consumers only
-exec ./localization-server "$@"
+target="${TARGET:-server}"
+
+case "$target" in
+  server|localization-server)
+    exec ./localization-server "$@"
+    ;;
+  worker|localization-worker)
+    exec ./localization-worker "$@"
+    ;;
+  *)
+    echo "unsupported TARGET: $target" >&2
+    exit 64
+    ;;
+esac

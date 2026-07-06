@@ -1,5 +1,7 @@
 BINARY_SERVER=localization-server
+BINARY_WORKER=localization-worker
 SERVER_MAIN=cmd/server/main.go
+WORKER_MAIN=cmd/worker/main.go
 SDK_MODULE=git.xsenth.com/neosenth/vihi-gen-go
 MIGRATIONS_PATH=migrations
 DATABASE_URL?=postgres://vihi:vihi123@localhost:5432/vihi_db?sslmode=disable
@@ -12,20 +14,21 @@ DATABASE_URL?=postgres://vihi:vihi123@localhost:5432/vihi_db?sslmode=disable
 # Default target: build the binary
 all: build
 
-build: build-server
+build: build-server build-worker
 
 build-server:
 	@mkdir -p bin
 	go build -o bin/$(BINARY_SERVER) $(SERVER_MAIN)
 
-run: ## Run server + worker in one process (TARGET unset -> all)
-	go run $(SERVER_MAIN)
+build-worker:
+	@mkdir -p bin
+	go build -o bin/$(BINARY_WORKER) $(WORKER_MAIN)
 
 run-server:
-	TARGET=server go run $(SERVER_MAIN)
+	go run $(SERVER_MAIN)
 
 run-worker:
-	TARGET=worker go run $(SERVER_MAIN)
+	go run $(WORKER_MAIN)
 
 update-sdk: ## Update the VIHI Gen-Go SDK to the latest version
 	@echo "Updating SDK $(SDK_MODULE)..."
