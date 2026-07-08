@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
+	"github.com/neosenth/vihi-localization-service/internal/locale"
 )
 
 var protectedSpanPattern = regexp.MustCompile(`(?i:https?://\S+|www\.\S+)|[@#][\p{L}\p{N}_]+|\b[A-Z]{3}\b|\b\d[\d\s()+-]{5,}\d\b`)

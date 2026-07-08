@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	videov1 "git.xsenth.com/neosenth/vihi-gen-go/video/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/video/v1/videov1connect"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
+	videov1 "github.com/neosenth/vihi-gen-go/video/v1"
+	"github.com/neosenth/vihi-gen-go/video/v1/videov1connect"
+	"github.com/neosenth/vihi-localization-service/internal/models"
 )
 
 type VideoClient struct {

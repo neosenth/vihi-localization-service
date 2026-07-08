@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/config"
 	natsgo "github.com/nats-io/nats.go"
 )
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
+	"github.com/neosenth/vihi-localization-service/internal/locale"
 	"github.com/joho/godotenv"
 )
 

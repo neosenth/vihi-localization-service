@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/models"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 )

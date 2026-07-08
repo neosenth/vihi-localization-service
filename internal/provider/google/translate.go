@@ -7,10 +7,10 @@ import (
 
 	translate "cloud.google.com/go/translate/apiv3"
 	translatepb "cloud.google.com/go/translate/apiv3/translatepb"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/locale"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/provider"
 )
 
 type TranslateClient struct {

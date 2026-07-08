@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"strings"
 
-	commonv1 "git.xsenth.com/neosenth/vihi-gen-go/common/v1"
-	localizationv1 "git.xsenth.com/neosenth/vihi-gen-go/localization/v1"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/repository"
+	commonv1 "github.com/neosenth/vihi-gen-go/common/v1"
+	localizationv1 "github.com/neosenth/vihi-gen-go/localization/v1"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/neosenth/vihi-localization-service/internal/repository"
 	"github.com/google/uuid"
 )
 

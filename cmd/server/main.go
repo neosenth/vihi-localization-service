@@ -13,13 +13,13 @@ import (
 
 	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
-	"git.xsenth.com/neosenth/vihi-gen-go/localization/v1/localizationv1connect"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/database"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/handler"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/middleware"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/repository"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/service"
+	"github.com/neosenth/vihi-gen-go/localization/v1/localizationv1connect"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/database"
+	"github.com/neosenth/vihi-localization-service/internal/handler"
+	"github.com/neosenth/vihi-localization-service/internal/middleware"
+	"github.com/neosenth/vihi-localization-service/internal/repository"
+	"github.com/neosenth/vihi-localization-service/internal/service"
 )
 
 func main() {

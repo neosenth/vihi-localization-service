@@ -3,8 +3,8 @@ package jobs
 import (
 	"context"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/service"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/service"
 	natsgo "github.com/nats-io/nats.go"
 )
 

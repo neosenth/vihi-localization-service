@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"cloud.google.com/go/storage"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"

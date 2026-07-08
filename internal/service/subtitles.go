@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/repository"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/storage"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/vtt"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/neosenth/vihi-localization-service/internal/repository"
+	"github.com/neosenth/vihi-localization-service/internal/storage"
+	"github.com/neosenth/vihi-localization-service/internal/vtt"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )

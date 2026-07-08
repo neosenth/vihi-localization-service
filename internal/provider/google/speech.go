@@ -7,9 +7,9 @@ import (
 
 	speechv2 "cloud.google.com/go/speech/apiv2"
 	speechv2pb "cloud.google.com/go/speech/apiv2/speechpb"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/locale"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/locale"
+	"github.com/neosenth/vihi-localization-service/internal/provider"
 	"google.golang.org/api/option"
 	"google.golang.org/protobuf/types/known/durationpb"
 )

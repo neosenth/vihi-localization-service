@@ -2,7 +2,7 @@ BINARY_SERVER=localization-server
 BINARY_WORKER=localization-worker
 SERVER_MAIN=cmd/server/main.go
 WORKER_MAIN=cmd/worker/main.go
-SDK_MODULE=git.xsenth.com/neosenth/vihi-gen-go
+SDK_MODULE=github.com/neosenth/vihi-gen-go
 MIGRATIONS_PATH=migrations
 DATABASE_URL?=postgres://vihi:vihi123@localhost:5432/vihi_db?sslmode=disable
 

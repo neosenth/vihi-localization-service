@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/config"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
 )

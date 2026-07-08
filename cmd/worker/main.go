@@ -8,15 +8,15 @@ import (
 	"sync"
 	"syscall"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/client"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/database"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/jobs"
-	localnats "git.xsenth.com/neosenth/vihi-localization-service/internal/nats"
-	googleprovider "git.xsenth.com/neosenth/vihi-localization-service/internal/provider/google"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/repository"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/service"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/storage"
+	"github.com/neosenth/vihi-localization-service/internal/client"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/database"
+	"github.com/neosenth/vihi-localization-service/internal/jobs"
+	localnats "github.com/neosenth/vihi-localization-service/internal/nats"
+	googleprovider "github.com/neosenth/vihi-localization-service/internal/provider/google"
+	"github.com/neosenth/vihi-localization-service/internal/repository"
+	"github.com/neosenth/vihi-localization-service/internal/service"
+	"github.com/neosenth/vihi-localization-service/internal/storage"
 )
 
 func main() {

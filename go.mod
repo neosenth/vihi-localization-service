@@ -1,4 +1,4 @@
-module git.xsenth.com/neosenth/vihi-localization-service
+module github.com/neosenth/vihi-localization-service
 
 go 1.25.1
 
@@ -6,9 +6,8 @@ require (
 	cloud.google.com/go/speech v1.27.1
 	cloud.google.com/go/storage v1.57.1
 	cloud.google.com/go/translate v1.12.6
-	connectrpc.com/connect v1.19.1
+	connectrpc.com/connect v1.20.0
 	connectrpc.com/grpcreflect v1.3.0
-	git.xsenth.com/neosenth/vihi-gen-go v0.0.155
 	github.com/aws/aws-sdk-go-v2 v1.41.1
 	github.com/aws/aws-sdk-go-v2/config v1.32.7
 	github.com/aws/aws-sdk-go-v2/credentials v1.19.7
@@ -18,6 +17,8 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/lib/pq v1.10.9
 	github.com/nats-io/nats.go v1.49.0
+	github.com/neosenth/vihi-gen-go v0.0.214
+	google.golang.org/api v0.247.0
 	google.golang.org/protobuf v1.36.11
 )
 
@@ -81,7 +82,6 @@ require (
 	golang.org/x/sys v0.39.0 // indirect
 	golang.org/x/text v0.32.0 // indirect
 	golang.org/x/time v0.12.0 // indirect
-	google.golang.org/api v0.247.0 // indirect
 	google.golang.org/genproto v0.0.0-20250603155806-513f23925822 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20250818200422-3122310a409c // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20250818200422-3122310a409c // indirect

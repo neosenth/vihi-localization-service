@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/config"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/provider"
+	"github.com/neosenth/vihi-localization-service/internal/config"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/provider"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )

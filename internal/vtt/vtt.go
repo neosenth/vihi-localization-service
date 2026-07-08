@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/models"
 )
 
 func Compile(segments []models.SubtitleSegment) string {

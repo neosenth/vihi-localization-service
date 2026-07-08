@@ -5,10 +5,10 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
-	localizationv1 "git.xsenth.com/neosenth/vihi-gen-go/localization/v1"
-	"git.xsenth.com/neosenth/vihi-gen-go/localization/v1/localizationv1connect"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/models"
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/service"
+	localizationv1 "github.com/neosenth/vihi-gen-go/localization/v1"
+	"github.com/neosenth/vihi-gen-go/localization/v1/localizationv1connect"
+	"github.com/neosenth/vihi-localization-service/internal/models"
+	"github.com/neosenth/vihi-localization-service/internal/service"
 	"github.com/google/uuid"
 )
 

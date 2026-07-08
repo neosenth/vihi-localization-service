@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"git.xsenth.com/neosenth/vihi-localization-service/internal/storage"
+	"github.com/neosenth/vihi-localization-service/internal/storage"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	natsgo "github.com/nats-io/nats.go"
