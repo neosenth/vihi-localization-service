@@ -193,9 +193,6 @@ func (c *Config) Validate() error {
 	if c.Localization.MaxTextLength <= 0 {
 		return fmt.Errorf("MAX_TEXT_LENGTH must be positive")
 	}
-	if len(c.NATS.Servers) > 0 && strings.TrimSpace(c.NATS.AuthToken) == "" {
-		return fmt.Errorf("NATS_AUTH_TOKEN is required when NATS_SERVERS is configured")
-	}
 	return nil
 }
 

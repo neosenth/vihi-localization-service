@@ -29,7 +29,11 @@ func NewConsumer(cfg config.NATSConfig) (*Consumer, error) {
 	if len(cfg.Servers) == 0 {
 		return &Consumer{cfg: cfg}, nil
 	}
-	nc, err := natsgo.Connect(strings.Join(cfg.Servers, ","), natsgo.Token(cfg.AuthToken), natsgo.Name("vihi-localization-worker"))
+	natsOpts := []natsgo.Option{natsgo.Name("vihi-localization-worker")}
+	if token := strings.TrimSpace(cfg.AuthToken); token != "" {
+		natsOpts = append(natsOpts, natsgo.Token(token))
+	}
+	nc, err := natsgo.Connect(strings.Join(cfg.Servers, ","), natsOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("connect nats: %w", err)
 	}
